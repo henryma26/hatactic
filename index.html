@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="description" content="HATactic 五行戰棋：星骸邊境 — 精緻像素風 2D 六角格戰棋遊戲原型" />
+    <title>五行戰棋：星骸邊境 | HATactic Prototype</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,4 58,19 58,45 32,60 6,45 6,19' fill='%231c3347' stroke='%23f5c96b' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-size='28' font-weight='bold' fill='%23f5c96b'%3E%E4%BA%94%3C/text%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Silkscreen:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Subtle vignette overlay -->
+      <div class="vignette" aria-hidden="true"></div>
+
+      <!-- Title Overlay -->
+      <div id="title-overlay" class="overlay-screen">
+        <div class="title-panel">
+          <div class="title-hero-wrap">
+            <img id="title-hero-img" class="title-hero-img" alt="星拓指揮官・陸離" />
+          </div>
+          <div class="title-emblem">星際開拓 · 五行戰棋</div>
+          <h1 class="game-title">星嵐浮嶼<span class="title-sub-line">HATACTIC · SECTOR 01</span></h1>
+          <p class="title-desc">
+            你奉命率領先遣小隊開拓未知的夢幻星域，喚醒星能節點。<br />
+            雙方僅有指揮官登陸，以星能由 0 躍遷部署五行英雄對決！<br />
+            <strong>目標：淨化失控核心「骸曜」 · 失敗：指揮官「陸離」撤離</strong>
+          </p>
+          <div class="title-tags">
+            <span class="tag-chip">科幻夢幻像素</span>
+            <span class="tag-chip">雙指揮官部署</span>
+            <span class="tag-chip">步驟還原 Undo</span>
+            <span class="tag-chip">極光晝夜</span>
+          </div>
+          <button id="btn-start" class="btn-primary">開始開拓</button>
+          <div class="title-hint">點擊選取 · 拖曳平移 · 滾輪縮放 · Ctrl+Z 還原指令</div>
+        </div>
+      </div>
+
+      <!-- HUD Overlay -->
+      <div id="hud" class="hud hidden">
+        <!-- Top Status Bar -->
+        <header class="hud-top">
+          <div class="hud-group hud-left">
+            <div class="hud-badge stage-badge">
+              <span class="badge-label">目標</span>
+              <span class="badge-value gold">淨化「骸曜」</span>
+            </div>
+            <div class="hud-badge turn-badge">
+              <span class="badge-label">回合</span>
+              <span id="hud-turn" class="badge-value num-font">1</span>
+            </div>
+            <div class="hud-badge phase-badge" id="hud-phase-badge">
+              <span id="hud-phase" class="badge-value">我方回合</span>
+            </div>
+            <div class="hud-badge time-badge">
+              <span id="hud-time-icon" class="time-icon">✦</span>
+              <span id="hud-time" class="badge-value">蒼穹星晝</span>
+            </div>
+          </div>
+
+          <div class="hud-group hud-right">
+            <div class="hud-badge mp-badge" title="我方星能與單位數（上限 6）">
+              <span class="badge-label">先遣</span>
+              <span id="hud-mp" class="badge-value num-font">60</span>
+              <span class="badge-label">EN</span>
+              <span class="dot-sep">·</span>
+              <span id="hud-player-units" class="badge-value num-font">1/6</span>
+            </div>
+            <div class="hud-badge enemy-mp-badge" title="異變核心星能與守衛數">
+              <span class="badge-label">異變</span>
+              <span id="hud-enemy-mp" class="badge-value num-font">60</span>
+              <span class="badge-label">EN</span>
+              <span class="dot-sep">·</span>
+              <span id="hud-enemy-units" class="badge-value num-font">1/6</span>
+            </div>
+            <div class="hud-badge node-badge" title="佔領星能節點每回合額外 +8 EN 並修復">
+              <span class="badge-label">節點</span>
+              <span id="hud-nodes" class="badge-value num-font">1 / 4</span>
+            </div>
+            <button id="btn-elements" class="icon-btn" title="五行相剋圖" aria-label="五行相剋圖">五行</button>
+            <button id="btn-sound" class="icon-btn" title="音效開關" aria-label="音效開關">🔊</button>
+            <button id="btn-zoom-in" class="icon-btn icon-sm" title="放大" aria-label="放大">＋</button>
+            <button id="btn-zoom-out" class="icon-btn icon-sm" title="縮小" aria-label="縮小">－</button>
+            <button id="btn-reset-cam" class="icon-btn icon-sm" title="置中鏡頭" aria-label="置中鏡頭">⌖</button>
+          </div>
+        </header>
+
+        <!-- Toggleable Five Elements Wheel -->
+        <aside id="element-popover" class="element-popover hidden">
+          <div class="popover-header">
+            <span>五行相剋</span>
+            <button id="btn-close-elements" class="close-btn" aria-label="關閉">×</button>
+          </div>
+          <svg viewBox="0 0 220 210" class="wuxing-svg" aria-label="五行相剋圖">
+            <defs>
+              <marker id="arrow-counter" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5c96b" />
+              </marker>
+            </defs>
+            <!-- Outer cycle hints (subtle) -->
+            <circle cx="110" cy="108" r="74" fill="none" stroke="rgba(220, 200, 155, 0.18)" stroke-dasharray="4 4" stroke-width="1.5" />
+            <!-- Counter star: 金->木, 木->土, 土->水, 水->火, 火->金 -->
+            <line x1="110" y1="36" x2="150" y2="156" stroke="#f5c96b" stroke-opacity="0.7" stroke-width="1.6" marker-end="url(#arrow-counter)" />
+            <line x1="156" y1="168" x2="54" y2="92" stroke="#f5c96b" stroke-opacity="0.7" stroke-width="1.6" marker-end="url(#arrow-counter)" />
+            <line x1="48" y1="86" x2="170" y2="86" stroke="#f5c96b" stroke-opacity="0.7" stroke-width="1.6" marker-end="url(#arrow-counter)" />
+            <line x1="172" y1="92" x2="70" y2="168" stroke="#f5c96b" stroke-opacity="0.7" stroke-width="1.6" marker-end="url(#arrow-counter)" />
+            <line x1="68" y1="160" x2="106" y2="40" stroke="#f5c96b" stroke-opacity="0.7" stroke-width="1.6" marker-end="url(#arrow-counter)" />
+
+            <!-- Nodes -->
+            <g transform="translate(110, 30)">
+              <circle r="20" fill="#2c333f" stroke="#d8dee9" stroke-width="2" />
+              <text text-anchor="middle" dy="5" fill="#e5ebf5" font-size="15" font-weight="900">金</text>
+            </g>
+            <g transform="translate(182, 84)">
+              <circle r="20" fill="#1e3528" stroke="#6ee7a0" stroke-width="2" />
+              <text text-anchor="middle" dy="5" fill="#9ff5c4" font-size="15" font-weight="900">木</text>
+            </g>
+            <g transform="translate(154, 170)">
+              <circle r="20" fill="#3a2f22" stroke="#d7a86e" stroke-width="2" />
+              <text text-anchor="middle" dy="5" fill="#f0cfa0" font-size="15" font-weight="900">土</text>
+            </g>
+            <g transform="translate(66, 170)">
+              <circle r="20" fill="#182e44" stroke="#5ec2ff" stroke-width="2" />
+              <text text-anchor="middle" dy="5" fill="#98daff" font-size="15" font-weight="900">水</text>
+            </g>
+            <g transform="translate(38, 84)">
+              <circle r="20" fill="#42201d" stroke="#ff7a59" stroke-width="2" />
+              <text text-anchor="middle" dy="5" fill="#ffb09c" font-size="15" font-weight="900">火</text>
+            </g>
+          </svg>
+          <div class="popover-legend">
+            <div><strong class="gold">克制 ×1.35</strong>：金→木→土→水→火→金</div>
+            <div><strong class="muted">被剋 ×0.75</strong>：逆向攻擊傷害降低</div>
+            <div><strong class="teal">高地 +15%</strong>：高打低傷害加成 / 防禦提升</div>
+          </div>
+        </aside>
+
+        <!-- Center Phase Banner -->
+        <div id="phase-banner" class="phase-banner hidden">
+          <span id="phase-banner-text">我方回合</span>
+        </div>
+
+        <!-- Combat Forecast Tooltip (shown when hovering attackable/healable target) -->
+        <div id="forecast-box" class="forecast-box hidden">
+          <div class="forecast-title" id="forecast-title">攻擊預測</div>
+          <div class="forecast-main">
+            <span id="forecast-dmg" class="forecast-dmg num-font">-24</span>
+            <span id="forecast-badge" class="forecast-badge">克制 +35%</span>
+          </div>
+          <div class="forecast-meta" id="forecast-meta">高地優勢 · 目標剩餘 36 HP</div>
+        </div>
+
+        <!-- Tile Info Pill (top-center subtle) -->
+        <div id="tile-info" class="tile-info hidden">
+          <span id="tile-name">石橋</span>
+          <span class="dot-sep">·</span>
+          <span id="tile-height">高 2</span>
+          <span class="dot-sep">·</span>
+          <span id="tile-def">防 +10%</span>
+        </div>
+
+        <!-- Bottom Bar -->
+        <footer class="hud-bottom">
+          <!-- Selected Unit Card -->
+          <section id="unit-card" class="unit-card hidden">
+            <div class="unit-card-head">
+              <div class="unit-portrait-wrap">
+                <img id="unit-portrait-img" class="unit-portrait-img hidden" alt="單位頭像" />
+                <canvas id="unit-portrait" width="48" height="48"></canvas>
+              </div>
+              <div class="unit-identity">
+                <div class="unit-name-row">
+                  <span id="uc-element" class="el-chip">金</span>
+                  <h2 id="uc-name" class="unit-name">玄甲劍姬</h2>
+                  <span id="uc-faction" class="faction-tag">我方</span>
+                </div>
+                <div id="uc-archetype" class="unit-archetype">人族・近戰先鋒</div>
+                <div class="hp-bar-wrap">
+                  <div class="hp-bar-fill" id="uc-hp-fill"></div>
+                  <span id="uc-hp-text" class="hp-text num-font">80 / 80</span>
+                </div>
+              </div>
+            </div>
+            <div class="unit-stats">
+              <div class="stat-item"><span class="stat-k">攻</span><span id="uc-atk" class="stat-v num-font">24</span></div>
+              <div class="stat-item"><span class="stat-k">防</span><span id="uc-def" class="stat-v num-font">12</span></div>
+              <div class="stat-item"><span class="stat-k">移</span><span id="uc-mov" class="stat-v num-font">3</span></div>
+              <div class="stat-item"><span class="stat-k">距</span><span id="uc-rng" class="stat-v num-font">1</span></div>
+            </div>
+            <div id="uc-skill" class="unit-skill-note">特技：破竹劍氣</div>
+          </section>
+
+          <!-- Action Panel -->
+          <section class="action-panel">
+            <div id="unit-actions" class="unit-actions hidden">
+              <button id="btn-act-attack" class="action-btn btn-danger">攻擊</button>
+              <button id="btn-act-heal" class="action-btn btn-heal hidden">治療</button>
+              <button id="btn-act-summon" class="action-btn btn-summon hidden">召喚援軍</button>
+              <button id="btn-act-wait" class="action-btn">待機</button>
+              <button id="btn-act-cancel" class="action-btn btn-ghost">取消</button>
+            </div>
+            <div class="global-actions">
+              <button id="btn-undo" class="btn-undo" disabled title="還原上一步指令 (Ctrl+Z)">↩ 還原</button>
+              <button id="btn-quick-summon" class="btn-quick-summon">躍遷部署</button>
+              <button id="btn-end-turn" class="btn-end-turn">結束回合</button>
+            </div>
+          </section>
+        </footer>
+
+        <!-- Summon Modal -->
+        <div id="summon-modal" class="modal-backdrop hidden">
+          <div class="modal-card">
+            <div class="modal-header">
+              <div>
+                <h3>軌道躍遷部署</h3>
+                <p class="modal-sub">消耗星能 EN，將先遣英雄躍遷至指揮官周圍空地</p>
+              </div>
+              <button id="btn-close-summon" class="close-btn" aria-label="關閉">×</button>
+            </div>
+            <div id="summon-list" class="summon-list"></div>
+          </div>
+        </div>
+
+        <!-- Victory / Defeat Modal -->
+        <div id="result-modal" class="modal-backdrop hidden">
+          <div class="modal-card result-card">
+            <div id="result-tag" class="result-tag">VICTORY</div>
+            <h2 id="result-title" class="result-title">石橋防線守住了！</h2>
+            <p id="result-desc" class="result-desc">異界魔將「骸曜」已被擊退，五行靈脈重歸平靜。</p>
+            <div class="result-stats">
+              <div class="r-stat"><span class="stat-k">通關回合</span><span id="res-turns" class="stat-v num-font">6</span></div>
+              <div class="r-stat"><span class="stat-k">存活英雄</span><span id="res-alive" class="stat-v num-font">5</span></div>
+              <div class="r-stat"><span class="stat-k">擊敗敵軍</span><span id="res-kills" class="stat-v num-font">5</span></div>
+            </div>
+            <button id="btn-restart" class="btn-primary">再戰一次</button>
+          </div>
+        </div>
+
+        <!-- Combat Log Ticker (compact bottom-center) -->
+        <div id="combat-log" class="combat-log">點擊我方單位開始行動</div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
