@@ -1,3 +1,4 @@
+import commanderCastUrl from '../assets/commander_cast_sheet.png';
 import commanderWalkUrl from '../assets/commander_walk_sheet.png';
 import commanderStandeeUrl from '../assets/commander_standee.png';
 import {
@@ -114,6 +115,10 @@ export class TacticsEngine {
   private commanderStandeeLoaded = false;
   private commanderWalkImg: HTMLImageElement;
   private commanderWalkLoaded = false;
+  private commanderCastImg: HTMLImageElement;
+  private commanderCastLoaded = false;
+  private commanderCastTimer = -1;
+  private commanderCastDuration = 0.62;
 
   // Pointer drag state
   private dragging = false;
@@ -144,6 +149,9 @@ export class TacticsEngine {
     this.commanderWalkImg = new Image();
     this.commanderWalkImg.onload = () => { this.commanderWalkLoaded = true; };
     this.commanderWalkImg.src = commanderWalkUrl;
+    this.commanderCastImg = new Image();
+    this.commanderCastImg.onload = () => { this.commanderCastLoaded = true; };
+    this.commanderCastImg.src = commanderCastUrl;
     this.initAmbientMotes();
     this.loadStage();
     this.resize();
@@ -639,6 +647,10 @@ export class TacticsEngine {
     const aTile = this.tiles.get(coordKey(attacker.q, attacker.r));
     const tTile = this.tiles.get(coordKey(target.q, target.r));
     const aPos = axialToWorld(attacker.q, attacker.r, aTile?.height ?? 1);
+    if (attacker.spriteKey === 'player_commander') {
+      this.commanderCastDuration = 0.56;
+      this.commanderCastTimer = 0;
+    }
     const tPos = axialToWorld(target.q, target.r, tTile?.height ?? 1);
     attacker.facing = tPos.x >= aPos.x ? 1 : -1;
 
@@ -751,6 +763,10 @@ export class TacticsEngine {
 
     const tTile = this.tiles.get(coordKey(q, r));
     const pos = axialToWorld(q, r, tTile?.height ?? 1);
+    if (commander.spriteKey === 'player_commander') {
+      this.commanderCastDuration = 0.62;
+      this.commanderCastTimer = 0;
+    }
     const beamColor = ELEMENTS[tpl.element].border;
 
     this.summonBeams.push({
@@ -1141,6 +1157,12 @@ export class TacticsEngine {
 
   private update(dt: number): void {
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    if (this.commanderCastTimer >= 0) {
+      this.commanderCastTimer += dt;
+      if (this.commanderCastTimer >= this.commanderCastDuration) {
+        this.commanderCastTimer = -1;
+      }
+    }
 
     for (const u of this.units) {
       if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - dt);
@@ -1704,7 +1726,19 @@ export class TacticsEngine {
     if (u.hitFlash > 0) {
       ctx.filter = 'brightness(2.8)';
     }
-    if (isRefCommander && u.visX !== undefined && this.commanderWalkLoaded) {
+    if (isRefCommander && this.commanderCastTimer >= 0 && this.commanderCastLoaded) {
+      // REAL 4-frame Attack / Command Cast animation!
+      const fw = this.commanderCastImg.width / 4;
+      const fh = this.commanderCastImg.height;
+      const progress = Math.min(0.999, this.commanderCastTimer / this.commanderCastDuration);
+      const frameIdx = Math.floor(progress * 4);
+      const sh = 104 * u.spawnScale;
+      const sw = sh * (fw / fh);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this.commanderCastImg, frameIdx * fw, 0, fw, fh, -sw / 2, -sh + 8, sw, sh);
+      barAnchorY = Math.round(y - sh - 2);
+    } else if (isRefCommander && u.visX !== undefined && this.commanderWalkLoaded) {
       // REAL 4-frame alternating walk cycle!
       const fw = this.commanderWalkImg.width / 4;
       const fh = this.commanderWalkImg.height;
