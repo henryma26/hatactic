@@ -1,3 +1,4 @@
+import commanderWalkUrl from '../assets/commander_walk_sheet.png';
 import commanderStandeeUrl from '../assets/commander_standee.png';
 import {
   ActionMode,
@@ -111,6 +112,8 @@ export class TacticsEngine {
   private dpr = 1;
   private commanderStandeeImg: HTMLImageElement;
   private commanderStandeeLoaded = false;
+  private commanderWalkImg: HTMLImageElement;
+  private commanderWalkLoaded = false;
 
   // Pointer drag state
   private dragging = false;
@@ -138,6 +141,9 @@ export class TacticsEngine {
     this.commanderStandeeImg = new Image();
     this.commanderStandeeImg.onload = () => { this.commanderStandeeLoaded = true; };
     this.commanderStandeeImg.src = commanderStandeeUrl;
+    this.commanderWalkImg = new Image();
+    this.commanderWalkImg.onload = () => { this.commanderWalkLoaded = true; };
+    this.commanderWalkImg.src = commanderWalkUrl;
     this.initAmbientMotes();
     this.loadStage();
     this.resize();
@@ -603,7 +609,7 @@ export class TacticsEngine {
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
         unit.visX = p0.x + (p1.x - p0.x) * t;
-        unit.visY = p0.y + (p1.y - p0.y) * t - Math.sin(t * Math.PI) * 14;
+        unit.visY = p0.y + (p1.y - p0.y) * t - (unit.spriteKey === 'player_commander' ? Math.abs(Math.sin(t * Math.PI * 2)) * 2.5 : Math.sin(t * Math.PI) * 14);
         await this.sleep(16);
       }
     }
@@ -1698,7 +1704,18 @@ export class TacticsEngine {
     if (u.hitFlash > 0) {
       ctx.filter = 'brightness(2.8)';
     }
-    if (isRefCommander && this.commanderStandeeLoaded) {
+    if (isRefCommander && u.visX !== undefined && this.commanderWalkLoaded) {
+      // REAL 4-frame alternating walk cycle!
+      const fw = this.commanderWalkImg.width / 4;
+      const fh = this.commanderWalkImg.height;
+      const frameIdx = Math.floor(this.clock * 9.5) % 4;
+      const sh = 104 * u.spawnScale;
+      const sw = sh * (fw / fh);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this.commanderWalkImg, frameIdx * fw, 0, fw, fh, -sw / 2, -sh + 8, sw, sh);
+      barAnchorY = Math.round(y - sh - 2);
+    } else if (isRefCommander && this.commanderStandeeLoaded) {
       const sh = 104 * u.spawnScale;
       const sw = sh * (this.commanderStandeeImg.width / this.commanderStandeeImg.height);
       ctx.imageSmoothingEnabled = true;
