@@ -847,8 +847,13 @@ export class SpaceTacticsRenderer {
           spr.width = sh * (tex.width / tex.height);
           spr.position.set(0, 8 + extraBob);
           spr.scale.x = Math.abs(spr.scale.x) * u.facing;
-          spr.alpha = u.acted && u.faction === 'player' && state.phase === 'player' ? 0.78 : 1;
-          spr.tint = u.hitFlash > 0 ? 0xffbbbb : 0xffffff;
+          spr.alpha = 1;
+          spr.tint =
+            u.hitFlash > 0
+              ? 0xffbbbb
+              : u.acted && u.faction === 'player' && state.phase === 'player'
+                ? 0xd6e0ea
+                : 0xffffff;
           barAnchorY = -sh - 2;
         } else {
           spr.visible = false;
