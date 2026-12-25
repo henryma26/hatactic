@@ -586,6 +586,14 @@ export class SpaceTacticsRenderer {
       }
     };
 
+    const dimUnreachable =
+      state.showPlayerOverlays &&
+      state.actionMode === 'move' &&
+      state.reachable.size > 0;
+    const selectedKey = state.selectedUnit
+      ? coordKey(state.selectedUnit.q, state.selectedUnit.r)
+      : null;
+
     for (const tile of state.sortedTiles) {
       const key = coordKey(tile.q, tile.r);
       const pos = axialToWorld(tile.q, tile.r, tile.height);
@@ -618,6 +626,12 @@ export class SpaceTacticsRenderer {
         drawTacticalHex(pos.x, pos.y, 0xe11d48, rangePulse + 0.16, 0xfda4af, 0.96, false);
       } else if (state.actionMode === 'move' && state.reachable.has(key)) {
         drawTacticalHex(pos.x, pos.y, 0x0284c7, 0.22 + 0.08 * Math.sin(clock * 3.6), 0xbae6fd, 0.9, true);
+      } else if (dimUnreachable && key !== selectedKey) {
+        // Dim non-movable tiles so the active unit's movement range pops clearly
+        const fullVerts = getHexVertices(pos.x, pos.y, HEX_RADIUS_X + 0.4, HEX_RADIUS_Y + 0.3);
+        const dPts: number[] = [];
+        for (const v of fullVerts) dPts.push(v.x, v.y);
+        this.tileHighlightGfx.poly(dPts).fill({ color: 0x050b16, alpha: 0.46 });
       }
 
       if (state.hoveredKey === key && state.showPlayerOverlays) {
