@@ -558,10 +558,37 @@ export class SpaceTacticsRenderer {
       this.propLayer.removeChildren();
     }
 
+    const drawTacticalHex = (
+      cx: number,
+      cy: number,
+      fillCol: number,
+      fillAlpha: number,
+      rimCol: number,
+      rimAlpha: number,
+      showDot = false,
+    ) => {
+      // Slightly inset so neighboring highlights never collide into messy double borders
+      const insetVerts = getHexVertices(cx, cy, HEX_RADIUS_X - 4.2, HEX_RADIUS_Y - 2.5);
+      const pts: number[] = [];
+      for (const v of insetVerts) pts.push(v.x, v.y);
+      this.tileHighlightGfx
+        .poly(pts)
+        .fill({ color: fillCol, alpha: fillAlpha })
+        // Dark contrast backing makes borders crisp even over bright cyan crystals & pads
+        .stroke({ width: 3.4, color: 0x050b16, alpha: 0.52 })
+        .poly(pts)
+        .stroke({ width: 1.8, color: rimCol, alpha: rimAlpha });
+      if (showDot) {
+        this.tileHighlightGfx
+          .circle(cx, cy, 2.6)
+          .fill({ color: rimCol, alpha: 0.72 })
+          .stroke({ width: 1.2, color: 0x050b16, alpha: 0.5 });
+      }
+    };
+
     for (const tile of state.sortedTiles) {
       const key = coordKey(tile.q, tile.r);
       const pos = axialToWorld(tile.q, tile.r, tile.height);
-      const verts = getHexVertices(pos.x, pos.y);
 
       if (tile.terrain === 'water' && !this.hasTileTextures) {
         const wave = Math.sin(clock * 2.5 + tile.q * 0.9) * 3.5;
@@ -583,38 +610,25 @@ export class SpaceTacticsRenderer {
           .stroke({ width: 2.4, color: nodeColor, alpha: 0.48 + pulse * 0.4 });
       }
 
-      const flatPts: number[] = [];
-      for (const v of verts) flatPts.push(v.x, v.y);
-
       if (state.summonTiles.has(key)) {
-        this.tileHighlightGfx
-          .poly(flatPts)
-          .fill({ color: 0xfbbf24, alpha: rangePulse + 0.14 })
-          .stroke({ width: 2.4, color: 0xfef08a, alpha: 0.92 });
+        drawTacticalHex(pos.x, pos.y, 0xd97706, rangePulse + 0.14, 0xfef08a, 0.94, true);
       } else if (state.actionMode === 'heal' && state.healTargets.has(key)) {
-        this.tileHighlightGfx
-          .poly(flatPts)
-          .fill({ color: 0x22c55e, alpha: rangePulse + 0.14 })
-          .stroke({ width: 2.2, color: 0x86efac, alpha: 0.92 });
+        drawTacticalHex(pos.x, pos.y, 0x16a34a, rangePulse + 0.12, 0x86efac, 0.92, true);
       } else if ((state.actionMode === 'attack' || state.actionMode === 'move') && state.attackTargets.has(key)) {
-        this.tileHighlightGfx
-          .poly(flatPts)
-          .fill({ color: 0xf43f5e, alpha: rangePulse + 0.15 })
-          .stroke({ width: 2.4, color: 0xfda4af, alpha: 0.95 });
+        drawTacticalHex(pos.x, pos.y, 0xe11d48, rangePulse + 0.16, 0xfda4af, 0.96, false);
       } else if (state.actionMode === 'move' && state.reachable.has(key)) {
-        this.tileHighlightGfx
-          .poly(flatPts)
-          .fill({ color: 0x38bdf8, alpha: rangePulse })
-          .stroke({ width: 2.0, color: 0x7dd3fc, alpha: 0.85 });
+        drawTacticalHex(pos.x, pos.y, 0x0284c7, 0.22 + 0.08 * Math.sin(clock * 3.6), 0xbae6fd, 0.9, true);
       }
 
       if (state.hoveredKey === key && state.showPlayerOverlays) {
-        const inner = getHexVertices(pos.x, pos.y, HEX_RADIUS_X - 2, HEX_RADIUS_Y - 1);
+        const inner = getHexVertices(pos.x, pos.y, HEX_RADIUS_X - 2.6, HEX_RADIUS_Y - 1.6);
         const iPts: number[] = [];
         for (const v of inner) iPts.push(v.x, v.y);
         this.tileHighlightGfx
           .poly(iPts)
-          .stroke({ width: 2.6, color: 0xfef08a, alpha: 0.95 });
+          .stroke({ width: 4.0, color: 0x050b16, alpha: 0.5 })
+          .poly(iPts)
+          .stroke({ width: 2.2, color: 0xfef08a, alpha: 0.98 });
       }
     }
 
