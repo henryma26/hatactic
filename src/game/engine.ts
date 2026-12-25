@@ -90,11 +90,16 @@ export class TacticsEngine {
   private viewW = 1280;
   private viewH = 720;
 
-  // Pointer drag state
+  // Pointer drag & multi-touch pinch-to-zoom state
+  private activePointers = new Map<number, { x: number; y: number }>();
   private dragging = false;
   private dragMoved = false;
+  private gestureWasPinch = false;
   private lastPtrX = 0;
   private lastPtrY = 0;
+  private lastPinchDist = 0;
+  private lastPinchMidX = 0;
+  private lastPinchMidY = 0;
 
   // Effects
   private particles: Particle[] = [];
@@ -239,7 +244,7 @@ export class TacticsEngine {
   }
 
   public adjustZoom(delta: number): void {
-    this.zoom = Math.max(0.46, Math.min(2.0, this.zoom + delta));
+    this.zoom = Math.max(0.42, Math.min(2.2, this.zoom + delta));
   }
 
   public toggleMute(): boolean {
@@ -1277,24 +1282,86 @@ export class TacticsEngine {
     return null;
   }
 
+  private getPinchMetrics(): { dist: number; midX: number; midY: number } | null {
+    if (this.activePointers.size < 2) return null;
+    const pts = Array.from(this.activePointers.values());
+    const dx = pts[1].x - pts[0].x;
+    const dy = pts[1].y - pts[0].y;
+    return {
+      dist: Math.hypot(dx, dy),
+      midX: (pts[0].x + pts[1].x) * 0.5,
+      midY: (pts[0].y + pts[1].y) * 0.5,
+    };
+  }
+
+  private clampCamera(): void {
+    this.camX = Math.max(-360, Math.min(360, this.camX));
+    this.camY = Math.max(-240, Math.min(240, this.camY));
+  }
+
   private onPointerDown = (e: PointerEvent): void => {
-    this.dragging = true;
-    this.dragMoved = false;
-    this.lastPtrX = e.clientX;
-    this.lastPtrY = e.clientY;
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     this.canvas.setPointerCapture(e.pointerId);
+
+    if (this.activePointers.size === 1) {
+      this.dragging = true;
+      this.dragMoved = false;
+      this.gestureWasPinch = false;
+      this.lastPtrX = e.clientX;
+      this.lastPtrY = e.clientY;
+    } else if (this.activePointers.size === 2) {
+      this.gestureWasPinch = true;
+      this.dragMoved = true;
+      const m = this.getPinchMetrics();
+      if (m) {
+        this.lastPinchDist = m.dist;
+        this.lastPinchMidX = m.midX;
+        this.lastPinchMidY = m.midY;
+      }
+    }
   };
 
   private onPointerMove = (e: PointerEvent): void => {
-    if (this.dragging) {
+    if (this.activePointers.has(e.pointerId)) {
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Two-finger pinch-to-zoom + midpoint pan on mobile / trackpad
+    if (this.activePointers.size >= 2) {
+      const m = this.getPinchMetrics();
+      if (m && this.lastPinchDist > 8) {
+        const rect = this.canvas.getBoundingClientRect();
+        const prevMidScreenX = this.lastPinchMidX - rect.left;
+        const prevMidScreenY = this.lastPinchMidY - rect.top;
+        const nextMidScreenX = m.midX - rect.left;
+        const nextMidScreenY = m.midY - rect.top;
+
+        // Keep the world point under the fingers anchored while zooming
+        const worldAnchorX = (prevMidScreenX - this.viewW * 0.5) / this.zoom - this.camX;
+        const worldAnchorY = (prevMidScreenY - this.viewH * 0.5) / this.zoom - this.camY;
+
+        const scale = m.dist / this.lastPinchDist;
+        this.zoom = Math.max(0.42, Math.min(2.2, this.zoom * scale));
+
+        this.camX = (nextMidScreenX - this.viewW * 0.5) / this.zoom - worldAnchorX;
+        this.camY = (nextMidScreenY - this.viewH * 0.5) / this.zoom - worldAnchorY;
+        this.clampCamera();
+
+        this.lastPinchDist = m.dist;
+        this.lastPinchMidX = m.midX;
+        this.lastPinchMidY = m.midY;
+      }
+      return;
+    }
+
+    if (this.dragging && !this.gestureWasPinch) {
       const dx = e.clientX - this.lastPtrX;
       const dy = e.clientY - this.lastPtrY;
-      if (Math.hypot(dx, dy) > 3) this.dragMoved = true;
+      if (Math.hypot(dx, dy) > 4) this.dragMoved = true;
       if (this.dragMoved) {
         this.camX += dx / this.zoom;
         this.camY += dy / this.zoom;
-        this.camX = Math.max(-360, Math.min(360, this.camX));
-        this.camY = Math.max(-240, Math.min(240, this.camY));
+        this.clampCamera();
       }
       this.lastPtrX = e.clientX;
       this.lastPtrY = e.clientY;
@@ -1311,16 +1378,35 @@ export class TacticsEngine {
   };
 
   private onPointerUp = (e: PointerEvent): void => {
-    if (!this.dragging) return;
-    const wasClick = !this.dragMoved;
-    this.dragging = false;
+    const hadPointer = this.activePointers.has(e.pointerId);
+    this.activePointers.delete(e.pointerId);
     if (this.canvas.hasPointerCapture(e.pointerId)) {
       this.canvas.releasePointerCapture(e.pointerId);
     }
-    if (wasClick && e.target === this.canvas) {
-      const w = this.screenToWorld(e.clientX, e.clientY);
-      const tile = this.pickTileAtWorld(w.x, w.y);
-      if (tile) this.selectHex(coordKey(tile.q, tile.r));
+
+    if (this.activePointers.size === 1) {
+      // Seamlessly continue panning with remaining finger after lifting one finger
+      const remaining = Array.from(this.activePointers.values())[0];
+      this.lastPtrX = remaining.x;
+      this.lastPtrY = remaining.y;
+      this.lastPinchDist = 0;
+      return;
+    }
+
+    if (this.activePointers.size === 0) {
+      const wasClick =
+        hadPointer &&
+        e.type === 'pointerup' &&
+        !this.dragMoved &&
+        !this.gestureWasPinch;
+      this.dragging = false;
+      this.gestureWasPinch = false;
+      this.lastPinchDist = 0;
+      if (wasClick && e.target === this.canvas) {
+        const w = this.screenToWorld(e.clientX, e.clientY);
+        const tile = this.pickTileAtWorld(w.x, w.y);
+        if (tile) this.selectHex(coordKey(tile.q, tile.r));
+      }
     }
   };
 
@@ -1335,6 +1421,7 @@ export class TacticsEngine {
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
   }
 
@@ -1344,6 +1431,7 @@ export class TacticsEngine {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     this.canvas.removeEventListener('wheel', this.onWheel);
     this.renderer.destroy();
   }
