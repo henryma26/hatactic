@@ -474,7 +474,7 @@ export class SpaceTacticsRenderer {
                     : 0.51;
           spr.anchor.set(0.5, anchorY);
           spr.position.set(pos.x, pos.y + 4);
-          spr.width = 88;
+          spr.width = 84;
           spr.scale.y = spr.scale.x;
           this.islandLayer.addChild(spr);
           continue;
