@@ -11,6 +11,10 @@ const titleHeroImg = document.getElementById('title-hero-img') as HTMLImageEleme
 titleHeroImg.src = getUnitPortraitUrl('player_commander') ?? '';
 const hud = document.getElementById('hud')!;
 const btnStart = document.getElementById('btn-start')!;
+const btnStage1 = document.getElementById('btn-stage-1') as HTMLButtonElement;
+const btnStage2 = document.getElementById('btn-stage-2') as HTMLButtonElement;
+const btnNextStage = document.getElementById('btn-next-stage') as HTMLButtonElement;
+const hudStageLabel = document.getElementById('hud-stage-label')!;
 
 // Top bar
 const hudTurn = document.getElementById('hud-turn')!;
@@ -325,6 +329,10 @@ function renderHud(s: HudSnapshot): void {
     summonList.appendChild(btn);
   }
 
+  hudStageLabel.textContent = `第 ${s.stageId} 關`;
+  btnStage1.classList.toggle('active', s.stageId === 1);
+  btnStage2.classList.toggle('active', s.stageId === 2);
+
   if (s.phase === 'victory' || s.phase === 'defeat') {
     resultModal.classList.remove('hidden');
     const isWin = s.phase === 'victory';
@@ -332,19 +340,24 @@ function renderHud(s: HudSnapshot): void {
     resultTag.classList.toggle('defeat', !isWin);
     resultTitle.textContent = isWin ? '成功淨化「骸曜」！' : '指揮官「陸離」暫時撤離';
     resultDesc.textContent = isWin
-      ? '星嵐浮嶼的失控核心已恢復平靜，新航道與星能節點正式啟動！'
+      ? `${s.stageName}的失控核心已恢復平靜，新航道與星能節點正式啟動！`
       : '異變守衛突破了登陸防線。調整先遣英雄的五行編隊再戰！';
     resTurns.textContent = String(s.turn);
     resAlive.textContent = String(s.alivePlayers);
     resKills.textContent = String(s.kills);
+    btnNextStage.classList.toggle('hidden', !(isWin && s.stageId === 1));
   } else {
     resultModal.classList.add('hidden');
+    btnNextStage.classList.add('hidden');
   }
 }
 
 const engine = new TacticsEngine(canvas, renderHud);
 
+btnStage1.addEventListener('click', () => engine.selectStage(1));
+btnStage2.addEventListener('click', () => engine.selectStage(2));
 btnStart.addEventListener('click', () => engine.startGame());
+btnNextStage.addEventListener('click', () => engine.restartGame(2));
 btnRestart.addEventListener('click', () => engine.restartGame());
 btnEndTurn.addEventListener('click', () => engine.endPlayerTurn());
 btnUndo.addEventListener('click', () => engine.undoLastAction());

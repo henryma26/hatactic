@@ -26,6 +26,7 @@ import {
   reconstructPath,
 } from './hex';
 import { buildStage1, createUnit, ENEMY_SUMMON_POOL, MAX_UNITS_PER_SIDE, SUMMON_POOL } from './stage1';
+import { buildStage2 } from './stage2';
 import { sound } from './audio';
 import { SpaceTacticsRenderer, type UnitAnimTimer } from './pixiRenderer';
 import { toTokenElement } from './themeTokens';
@@ -57,6 +58,8 @@ export class TacticsEngine {
   private units: Unit[] = [];
   private undoStack: UndoSnapshot[] = [];
 
+  private currentStage = 1;
+  private stageName = '星嵐浮嶼';
   private phase: GamePhase = 'title';
   private turn = 1; // World cycle counter (advances every 100 WT)
   private worldTime = 0;
@@ -136,22 +139,48 @@ export class TacticsEngine {
     this.viewH = Math.max(240, rect.height || window.innerHeight);
   }
 
-  public loadStage(): void {
-    const stage = buildStage1();
-    this.tiles = stage.tiles;
-    this.units = stage.units;
+  public loadStage(stageId: number = this.currentStage): void {
+    this.currentStage = stageId === 2 ? 2 : 1;
+    let tiles: Map<string, Tile>;
+    let units: Unit[];
+    if (this.currentStage === 2) {
+      const cfg = buildStage2();
+      this.stageName = cfg.name;
+      this.mp = cfg.playerStartEn;
+      this.enemyMp = cfg.enemyStartEn;
+      tiles = cfg.tiles;
+      units = cfg.units;
+    } else {
+      const stage = buildStage1();
+      this.stageName = '星嵐浮嶼';
+      this.mp = 60;
+      this.enemyMp = 60;
+      tiles = stage.tiles;
+      units = stage.units;
+    }
+
+    this.tiles = tiles;
+    this.units = units;
     this.sortedTiles = Array.from(this.tiles.values()).sort((a, b) => {
       if (a.r !== b.r) return a.r - b.r;
       if (a.q !== b.q) return a.q - b.q;
       return a.height - b.height;
     });
 
+    if (this.rendererReady) {
+      const overrides = this.sortedTiles
+        .map((t) => t.spriteOverride)
+        .filter((k): k is string => Boolean(k));
+      this.renderer.resetIsland();
+      if (overrides.length > 0) {
+        void this.renderer.ensureExtraTilesLoaded(overrides);
+      }
+    }
+
     this.turn = 1;
     this.worldTime = 0;
     this.nextCycleTime = 100;
     this.timeIndex = 0;
-    this.mp = 60;
-    this.enemyMp = 60;
     this.activeUnitId = null;
     this.playerSummonedThisTurn = false;
     this.undoStack = [];
@@ -169,19 +198,35 @@ export class TacticsEngine {
     this.summonBeams = [];
     this.isAnimating = false;
     for (const u of this.units) this.faceNearestEnemy(u);
-    this.logMessage = '開拓目標：淨化「骸曜」· 依 WT 行動軸輪流出手！';
+    this.logMessage =
+      this.currentStage === 2
+        ? '第 2 關【星泉高地】：佔據高地與 2 座星能節點，先攻優勢！'
+        : '開拓目標：淨化「骸曜」· 依 WT 行動軸輪流出手！';
     this.resetCamera();
     this.emitHud();
   }
 
-  public startGame(): void {
+  public selectStage(stageId: number): void {
+    this.loadStage(stageId);
+  }
+
+  public startGame(stageId?: number): void {
+    if (stageId !== undefined && stageId !== this.currentStage) {
+      this.loadStage(stageId);
+    }
+    const overrides = this.sortedTiles
+      .map((t) => t.spriteOverride)
+      .filter((k): k is string => Boolean(k));
+    if (this.rendererReady && overrides.length > 0) {
+      void this.renderer.ensureExtraTilesLoaded(overrides);
+    }
     sound.turnPlayer();
     this.phase = 'player';
     this.advanceToNextActor();
   }
 
-  public restartGame(): void {
-    this.loadStage();
+  public restartGame(stageId?: number): void {
+    this.loadStage(stageId ?? this.currentStage);
     this.startGame();
   }
 
@@ -1455,6 +1500,8 @@ export class TacticsEngine {
     const cmd = this.getPlayerCommander();
 
     return {
+      stageId: this.currentStage,
+      stageName: this.stageName,
       phase: this.phase,
       turn: this.turn,
       worldTime: this.worldTime,

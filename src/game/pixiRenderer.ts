@@ -24,6 +24,7 @@ import { getUnitSprite } from './sprites';
 import { SPACE_THEME_TOKENS, toTokenElement, type ElementType } from './themeTokens';
 import {
   ASSET_MANIFEST,
+  FUTURE_STAGE_TILES,
   mapTerrainToTextureKey,
   type IslandBackdropKey,
 } from './assetManifest';
@@ -219,6 +220,30 @@ export class SpaceTacticsRenderer {
 
   public setRenderOptions(opts: RenderOptions): void {
     this.renderOptions = { ...this.renderOptions, ...opts };
+    this.staticIslandBuilt = false;
+  }
+
+  public resetIsland(): void {
+    this.staticIslandBuilt = false;
+  }
+
+  /** Lazily loads FUTURE_STAGE_TILES textures referenced by Stage 02+ tiles */
+  public async ensureExtraTilesLoaded(keys: string[]): Promise<void> {
+    const missing = [...new Set(keys)].filter(
+      (k) => k in FUTURE_STAGE_TILES && !this.manifestTextures.has(`tile:${k}`),
+    );
+    if (missing.length === 0) return;
+    await Promise.all(
+      missing.map(async (k) => {
+        try {
+          const url = FUTURE_STAGE_TILES[k as keyof typeof FUTURE_STAGE_TILES];
+          const tex = await Assets.load<Texture>(url);
+          this.manifestTextures.set(`tile:${k}`, tex);
+        } catch {
+          // Fallback to base tile texture if missing
+        }
+      }),
+    );
     this.staticIslandBuilt = false;
   }
 
@@ -1012,27 +1037,51 @@ export class SpaceTacticsRenderer {
       if (isActiveActor) {
         if (cache.lastArrowFaction !== u.faction) {
           cache.lastArrowFaction = u.faction;
-          const outerCol = u.faction === 'player' ? 0x5eead4 : 0xf43f5e;
-          const fillCol = u.faction === 'player' ? 0xfef08a : 0xfda4af;
+          const isPlayer = u.faction === 'player';
+          const cyanCol = isPlayer ? 0x38bdf8 : 0xf43f5e;
+          const brightCol = isPlayer ? 0x7dd3fc : 0xfda4af;
+          const midCol = isPlayer ? 0xfde047 : 0xfb923c;
+          const beamCol = isPlayer ? 0x5eead4 : 0xf43f5e;
+
+          const drawChevron = (cy: number, halfW: number, depth: number, thick: number, fillCol: number, strokeCol: number) => {
+            activeArrowGfx
+              .poly([
+                -halfW, cy - depth,
+                0, cy,
+                halfW, cy - depth,
+                halfW - thick * 0.72, cy - depth - thick * 0.58,
+                0, cy - thick * 1.15,
+                -(halfW - thick * 0.72), cy - depth - thick * 0.58,
+              ])
+              .fill({ color: fillCol, alpha: 0.94 })
+              .stroke({ color: strokeCol, width: 1.4, alpha: 0.98 });
+          };
+
+          activeArrowGfx.clear();
+          // Translucent holographic downward projection cone
           activeArrowGfx
-            .clear()
-            // Soft outer halo behind arrow
-            .poly([0, 4, -14, -16, -5, -16, -5, -24, 5, -24, 5, -16, 14, -16])
-            .fill({ color: outerCol, alpha: 0.34 })
-            // Crisp downward tactical arrow with dark stroke
-            .poly([0, 0, -10, -13, -3.5, -13, -3.5, -21, 3.5, -21, 3.5, -13, 10, -13])
-            .fill({ color: fillCol, alpha: 0.98 })
-            .stroke({ color: 0x091124, width: 2.2 })
-            // Bright inner highlight core
-            .poly([0, -3.5, -5.5, -11, 5.5, -11])
-            .fill({ color: 0xffffff, alpha: 0.9 });
+            .poly([-15, -30, 15, -30, 9, 8, -9, 8])
+            .fill({ color: beamCol, alpha: 0.14 })
+            .poly([-12, -26, 12, -26, 6, 6, -6, 6])
+            .fill({ color: brightCol, alpha: 0.12 });
+
+          // Soft ambient glow behind the triple chevrons
+          activeArrowGfx.ellipse(0, -14, 18, 17).fill({ color: cyanCol, alpha: 0.18 });
+
+          // Top chevron (cyan / rose)
+          drawChevron(-18, 12, 11, 4.6, cyanCol, 0xe0f2fe);
+          // Middle chevron (gold / amber accent!)
+          drawChevron(-9, 13.5, 11.5, 4.8, midCol, 0xfef9c3);
+          // Bottom leading chevron (bright glowing tip)
+          drawChevron(1, 15, 12.5, 5.2, brightCol, 0xffffff);
         }
         activeArrowGfx.visible = true;
-        const bounce = Math.sin(state.clock * 6.5) * 4.5;
+        const bounce = Math.sin(state.clock * 5.8) * 4.2;
         const topOffset =
-          (u.isCommander ? 26 : 12) + (counterText.visible ? 16 : 0);
+          (u.isCommander ? 30 : 16) + (counterText.visible ? 16 : 0);
         activeArrowGfx.position.set(0, by - topOffset + bounce);
-        const pulseScale = 1 + Math.sin(state.clock * 6.5) * 0.08;
+        activeArrowGfx.alpha = 0.88 + 0.12 * Math.sin(state.clock * 7.5);
+        const pulseScale = 0.96 + Math.sin(state.clock * 5.8) * 0.06;
         activeArrowGfx.scale.set(pulseScale);
         holder.zIndex = Math.max(holder.zIndex, u.r * 100 + u.q + 15);
       } else {

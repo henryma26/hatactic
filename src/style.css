@@ -1,3 +1,32 @@
+.stage-select-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px 0 12px;
+  flex-wrap: wrap;
+}
+.stage-chip {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.stage-chip:hover {
+  border-color: rgba(125, 211, 252, 0.8);
+  color: #f8fafc;
+}
+.stage-chip.active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.36), rgba(250, 204, 21, 0.25));
+  border-color: #fde047;
+  color: #fef9c3;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
+}
+
 :root {
   --bg-deep: #091124;
   --panel-bg: rgba(12, 22, 42, 0.84);

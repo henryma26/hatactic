@@ -30,6 +30,8 @@ export interface Tile {
   prop?: 'tree' | 'bamboo' | 'pillar' | 'crystal' | 'banner' | 'rock' | 'lantern';
   nodeOwner?: Faction | null; // Spirit Node ownership if terrain === 'shrine'
   decorSeed: number;
+  /** Optional key from FUTURE_STAGE_TILES for Stage 02+ visual theming */
+  spriteOverride?: string;
 }
 
 export interface UnitTemplate {
@@ -143,6 +145,8 @@ export interface CombatForecast {
 }
 
 export interface HudSnapshot {
+  stageId: number;
+  stageName: string;
   phase: GamePhase;
   turn: number;
   worldTime: number;

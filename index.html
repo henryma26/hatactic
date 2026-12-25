@@ -39,6 +39,10 @@
             <span class="tag-chip">步驟還原 Undo</span>
             <span class="tag-chip">極光晝夜</span>
           </div>
+          <div class="stage-select-row" role="group" aria-label="選擇關卡">
+            <button id="btn-stage-1" class="stage-chip active" data-stage="1">第 1 關 · 星嵐浮嶼</button>
+            <button id="btn-stage-2" class="stage-chip" data-stage="2">第 2 關 · 星泉高地 ★</button>
+          </div>
           <button id="btn-start" class="btn-primary">開始開拓</button>
           <div class="title-hint">點擊選取 · 拖曳平移 · 滾輪縮放 · Ctrl+Z 還原指令</div>
         </div>
@@ -50,7 +54,7 @@
         <header class="hud-top">
           <div class="hud-group hud-left">
             <div class="hud-badge stage-badge">
-              <span class="badge-label">目標</span>
+              <span id="hud-stage-label" class="badge-label">第 1 關</span>
               <span class="badge-value gold">淨化「骸曜」</span>
             </div>
             <div class="hud-badge turn-badge">
@@ -246,7 +250,10 @@
               <div class="r-stat"><span class="stat-k">存活英雄</span><span id="res-alive" class="stat-v num-font">5</span></div>
               <div class="r-stat"><span class="stat-k">擊敗敵軍</span><span id="res-kills" class="stat-v num-font">5</span></div>
             </div>
-            <button id="btn-restart" class="btn-primary">再戰一次</button>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+              <button id="btn-next-stage" class="btn-primary hidden">前往第 2 關</button>
+              <button id="btn-restart" class="btn-primary">再戰一次</button>
+            </div>
           </div>
         </div>
 
