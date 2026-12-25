@@ -1061,74 +1061,86 @@ body {
   display: block;
 }
 
-/* === WT Action Timeline Bar (Vantage Master Style) === */
+/* === WT Action Timeline Bar (Vertical Left Info Rail) === */
 .timeline-bar {
   pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  align-self: flex-start;
-  max-width: 100%;
-  margin-top: 6px;
-  padding: 5px 10px;
-  background: rgba(9, 17, 36, 0.82);
+  position: absolute;
+  left: 10px;
+  top: 58px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  width: 124px;
+  max-height: calc(100dvh - 250px);
+  padding: 7px 6px;
+  background: rgba(9, 17, 36, 0.8);
   border: 1px solid rgba(125, 211, 252, 0.36);
-  border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  border-radius: 7px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.44);
   backdrop-filter: blur(8px);
-  overflow-x: auto;
+  overflow-y: auto;
 }
 
 .tl-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 900;
   color: var(--teal);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
+  text-align: center;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(125, 211, 252, 0.18);
   white-space: nowrap;
 }
 
 .timeline-items {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .tl-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
+  gap: 5px;
+  padding: 3px 6px;
   border-radius: 4px;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   background: rgba(30, 58, 95, 0.65);
-  border: 1px solid rgba(94, 234, 212, 0.48);
+  border: 1px solid rgba(94, 234, 212, 0.42);
   color: #e0f2fe;
-  transition: transform 0.12s ease;
 }
 
 .tl-chip.enemy {
   background: rgba(95, 26, 40, 0.72);
-  border-color: rgba(244, 63, 94, 0.58);
+  border-color: rgba(244, 63, 94, 0.56);
   color: #ffe4e6;
 }
 
 .tl-chip.active {
-  background: linear-gradient(180deg, rgba(56, 189, 248, 0.35), rgba(14, 116, 144, 0.55));
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.38), rgba(14, 116, 144, 0.56));
   border: 1.5px solid #fef08a;
-  box-shadow: 0 0 10px rgba(254, 240, 138, 0.38);
-  transform: scale(1.04);
+  box-shadow: 0 0 10px rgba(254, 240, 138, 0.35);
+}
+
+.tl-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tl-el {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 900;
   color: #091124;
   flex-shrink: 0;
@@ -1136,19 +1148,61 @@ body {
 
 .tl-wt {
   font-family: var(--font-pixel);
-  font-size: 10px;
-  opacity: 0.78;
+  font-size: 9px;
+  opacity: 0.85;
+  margin-left: auto;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 960px) and (orientation: landscape) {
   .timeline-bar {
-    margin-top: 4px;
-    padding: 4px 8px;
+    top: 48px;
+    width: 110px;
+    max-height: calc(100dvh - 185px);
+    padding: 5px;
+  }
+  .hud-bottom {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .unit-card {
+    width: 256px;
+    flex-shrink: 1;
+    padding: 8px 10px;
+  }
+  .action-panel {
+    flex-shrink: 0;
+  }
+  .btn-undo,
+  .btn-quick-summon,
+  .btn-end-turn {
+    padding: 9px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .combat-log {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .timeline-bar {
+    left: 6px;
+    top: 108px;
+    width: auto;
+    max-height: calc(100dvh - 340px);
+    padding: 4px;
+    gap: 3px;
+  }
+  .tl-label {
+    font-size: 9px;
+    letter-spacing: 0;
   }
   .tl-name {
     display: none;
   }
   .tl-chip {
-    padding: 3px 5px;
+    padding: 3px 4px;
+    gap: 3px;
   }
 }
