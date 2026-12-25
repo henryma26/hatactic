@@ -22,9 +22,21 @@ import { ELEMENTS, getElementRelation } from './elements';
 import { axialToWorld, coordKey, getHexVertices, HEIGHT_STEP, HEX_RADIUS_X, HEX_RADIUS_Y } from './hex';
 import { getUnitSprite } from './sprites';
 import { SPACE_THEME_TOKENS, toTokenElement, type ElementType } from './themeTokens';
+import {
+  ASSET_MANIFEST,
+  mapTerrainToTextureKey,
+  type IslandBackdropKey,
+} from './assetManifest';
 import commanderStandeeUrl from '../assets/commander_standee.png';
 import commanderWalkUrl from '../assets/commander_walk_sheet.png';
 import commanderCastUrl from '../assets/commander_cast_sheet.png';
+
+export interface RenderOptions {
+  /** Optional pre-baked floating island backdrop rendered beneath hex sprites */
+  islandBaseKey?: IslandBackdropKey;
+  /** When true (default), renders PNG tile textures if available in public/assets/tiles/ */
+  useTileSprites?: boolean;
+}
 
 export interface RenderFrameState {
   sortedTiles: Tile[];
@@ -77,6 +89,7 @@ export class SpaceTacticsRenderer {
 
   private bgLayer = new Container();
   private worldContainer = new Container();
+  private islandBaseLayer = new Container();
   private islandLayer = new Container();
   private propLayer = new Container();
   private highlightLayer = new Container();
@@ -96,6 +109,7 @@ export class SpaceTacticsRenderer {
   private moteGfx = new Graphics();
   private ambientStarsGfx = new Graphics();
   private planetRingGlow = new Graphics();
+  private bgSprite: Sprite | null = null;
   private bgW = 0;
   private bgH = 0;
   private stars: StarData[] = [];
@@ -103,6 +117,8 @@ export class SpaceTacticsRenderer {
 
   // Textures cache
   private pixelTextures = new Map<string, Texture>();
+  private manifestTextures = new Map<string, Texture>();
+  private renderOptions: RenderOptions = { useTileSprites: true, islandBaseKey: 'stage01' };
   private standeeTex: Texture | null = null;
   private walkFrames: Texture[] = [];
   private castFrames: Texture[] = [];
@@ -131,6 +147,7 @@ export class SpaceTacticsRenderer {
     this.unitLayer.sortableChildren = true;
 
     this.worldContainer.addChild(
+      this.islandBaseLayer,
       this.islandLayer,
       this.tileAnimGfx,
       this.tileHighlightGfx,
@@ -146,8 +163,46 @@ export class SpaceTacticsRenderer {
     this.initStarsAndMotes();
     this.buildSpaceBackdrop(this.viewW, this.viewH);
 
-    // Preload real commander art assets (standee + 4-frame walk + 4-frame cast)
+    // Preload real commander art assets & optional Texture-First assets (never blocks startup)
     void this.loadCommanderTextures();
+    void this.preloadManifestTextures();
+  }
+
+  public setRenderOptions(opts: RenderOptions): void {
+    this.renderOptions = { ...this.renderOptions, ...opts };
+    this.staticIslandBuilt = false;
+  }
+
+  /** Preloads PNG assets from ASSET_MANIFEST; missing files gracefully fall back to procedural rendering. */
+  private async preloadManifestTextures(): Promise<void> {
+    const entries: Array<[string, string]> = [
+      ['bg:space', ASSET_MANIFEST.background.spaceSkyCore],
+      ...Object.entries(ASSET_MANIFEST.tiles).map(([k, v]): [string, string] => [`tile:${k}`, v]),
+      ...Object.entries(ASSET_MANIFEST.islandBackdrop).map(([k, v]): [string, string] => [`island:${k}`, v]),
+    ];
+
+    let loadedAny = false;
+    await Promise.all(
+      entries.map(async ([key, url]) => {
+        try {
+          const res = await fetch(url, { method: 'HEAD' });
+          if (!res.ok) return;
+          const tex = await Assets.load<Texture>(url);
+          this.manifestTextures.set(key, tex);
+          loadedAny = true;
+        } catch {
+          // Asset not yet supplied; procedural fallback remains active
+        }
+      }),
+    );
+
+    if (loadedAny) {
+      if (this.manifestTextures.has('bg:space')) {
+        this.bgW = 0; // force backdrop rebuild with real PNG
+        this.buildSpaceBackdrop(this.viewW, this.viewH);
+      }
+      this.staticIslandBuilt = false;
+    }
   }
 
   private async loadCommanderTextures(): Promise<void> {
@@ -217,15 +272,32 @@ export class SpaceTacticsRenderer {
     this.viewW = Math.max(320, width);
     this.viewH = Math.max(240, height);
     this.app.renderer.resize(this.viewW, this.viewH);
+    this.canvas.style.width = `${this.viewW}px`;
+    this.canvas.style.height = `${this.viewH}px`;
     this.buildSpaceBackdrop(this.viewW, this.viewH);
   }
 
-  /** Deep space nebula backdrop, bottom curved ringed planet, upper-right golden core sunburst, drifting asteroids */
+  /** Deep space nebula backdrop: uses Texture-First PNG when provided, else rich procedural fallback */
   private buildSpaceBackdrop(w: number, h: number): void {
     if (this.bgW === w && this.bgH === h) return;
     this.bgW = w;
     this.bgH = h;
     this.bgLayer.removeChildren();
+    this.bgSprite = null;
+
+    const bgTex = this.manifestTextures.get('bg:space');
+    if (bgTex) {
+      const sprite = new Sprite(bgTex);
+      sprite.anchor.set(0.5);
+      const scale = Math.max(w / bgTex.width, h / bgTex.height) * 1.06;
+      sprite.scale.set(scale);
+      sprite.position.set(w * 0.5, h * 0.5);
+      this.bgSprite = sprite;
+      this.bgLayer.addChild(sprite);
+      this.ambientStarsGfx = new Graphics();
+      this.bgLayer.addChild(this.ambientStarsGfx);
+      return;
+    }
 
     const p = SPACE_THEME_TOKENS.palette;
     const sky = new Graphics();
@@ -334,10 +406,28 @@ export class SpaceTacticsRenderer {
     this.bgLayer.addChild(this.ambientStarsGfx);
   }
 
-  /** Builds the static floating space island hex tiles & cliff pillars once per stage */
+  /** Builds the floating space island using Texture-First PNGs when available, with seamless procedural fallback */
   private buildIslandGeometry(tiles: Tile[]): void {
+    this.islandBaseLayer.removeChildren();
     this.islandLayer.removeChildren();
     const p = SPACE_THEME_TOKENS.palette;
+
+    if (this.renderOptions.islandBaseKey) {
+      const baseTex = this.manifestTextures.get(`island:${this.renderOptions.islandBaseKey}`);
+      if (baseTex) {
+        const baseSprite = new Sprite(baseTex);
+        baseSprite.anchor.set(0.5);
+        baseSprite.width = 680;
+        baseSprite.scale.y = baseSprite.scale.x;
+        baseSprite.position.set(0, 18);
+        this.islandBaseLayer.addChild(baseSprite);
+      }
+    }
+
+    const useTileSprites = this.renderOptions.useTileSprites ?? true;
+    const hasAnyTileTex =
+      useTileSprites &&
+      Array.from(this.manifestTextures.keys()).some((k) => k.startsWith('tile:'));
 
     // Soft cyan energy glow underneath the floating island
     const islandGlow = new Graphics()
@@ -353,6 +443,19 @@ export class SpaceTacticsRenderer {
 
     for (const tile of tiles) {
       const pos = axialToWorld(tile.q, tile.r, tile.height);
+      if (hasAnyTileTex) {
+        const key = mapTerrainToTextureKey(tile.terrain, tile.nodeOwner);
+        const tex = this.manifestTextures.get(`tile:${key}`) ?? this.manifestTextures.get('tile:stone');
+        if (tex) {
+          const spr = new Sprite(tex);
+          spr.anchor.set(0.5, 0.58);
+          spr.position.set(pos.x, pos.y);
+          spr.width = 96;
+          spr.height = 72 + tile.height * HEIGHT_STEP * 0.45;
+          this.islandLayer.addChild(spr);
+          continue;
+        }
+      }
       const verts = getHexVertices(pos.x, pos.y);
       const baseDepth = (tile.height + 1.35) * HEIGHT_STEP + 20;
 
@@ -457,7 +560,13 @@ export class SpaceTacticsRenderer {
 
     const { clock } = state;
 
-    // 1. Twinkling stars in space backdrop
+    // 1. Subtle parallax on Texture-First space backdrop + twinkling stars
+    if (this.bgSprite) {
+      this.bgSprite.position.set(
+        this.viewW * 0.5 + state.camX * 0.08,
+        this.viewH * 0.5 + state.camY * 0.06,
+      );
+    }
     this.ambientStarsGfx.clear();
     for (const st of this.stars) {
       const a = 0.25 + 0.72 * (0.5 + 0.5 * Math.sin(clock * 2.2 + st.phase));
