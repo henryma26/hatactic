@@ -50,7 +50,7 @@ export const UNIT_ASSET_MANIFEST: Record<string, UnitAssetEntry> = {
         displayHeight: 104,
         footOffsetY: 8,
         sheets: {
-          idle: { url: './assets/units/player_commander/default/idle.png', frames: 4 },
+          // Disabled old 117x220 idle.png so the new crisp 184x450 HD standee.png is displayed at idle!
           walk: { url: './assets/units/player_commander/default/walk.png', frames: 4 },
           cast: { url: './assets/units/player_commander/default/cast.png', frames: 4 },
           summon: { url: './assets/units/player_commander/default/summon.png', frames: 4, height: 112 },
