@@ -73,7 +73,7 @@ export function computeReachableTiles(
   unit: Unit,
   tiles: Map<string, Tile>,
   units: Unit[]
-): Map<string, { cost: number; parent: string | null }> {
+): Map<string, { cost: number; parent: string | null; path?: AxialCoord[] }> {
   const occupied = new Map<string, Unit>();
   for (const u of units) {
     if (u.hp > 0 && u.uid !== unit.uid) {
@@ -82,16 +82,18 @@ export function computeReachableTiles(
   }
 
   const startKey = coordKey(unit.q, unit.r);
-  const visited = new Map<string, { cost: number; parent: string | null }>();
-  visited.set(startKey, { cost: 0, parent: null });
+  const visited = new Map<string, { cost: number; parent: string | null; path?: AxialCoord[] }>();
+  visited.set(startKey, { cost: 0, parent: null, path: [{ q: unit.q, r: unit.r }] });
 
   const queue: Array<{ q: number; r: number; cost: number }> = [{ q: unit.q, r: unit.r, cost: 0 }];
 
   while (queue.length > 0) {
     queue.sort((a, b) => a.cost - b.cost);
     const cur = queue.shift()!;
-    const curTile = tiles.get(coordKey(cur.q, cur.r));
-    if (!curTile) continue;
+    const curKey = coordKey(cur.q, cur.r);
+    const curTile = tiles.get(curKey);
+    const curEntry = visited.get(curKey);
+    if (!curTile || !curEntry) continue;
 
     for (const d of HEX_DIRS) {
       const nq = cur.q + d.q;
@@ -115,13 +117,18 @@ export function computeReachableTiles(
 
       const prev = visited.get(nk);
       if (!prev || newCost < prev.cost) {
-        visited.set(nk, { cost: newCost, parent: coordKey(cur.q, cur.r) });
+        visited.set(nk, {
+          cost: newCost,
+          parent: curKey,
+          path: [...(curEntry.path ?? [{ q: cur.q, r: cur.r }]), { q: nq, r: nr }],
+        });
         queue.push({ q: nq, r: nr, cost: newCost });
       }
     }
   }
 
-  // Remove tiles occupied by allies so unit can pass through allies but not stop on them
+  // Remove tiles occupied by allies so unit can pass through allies but not stop on them.
+  // Because each entry keeps its own complete `path`, walking through an ally still animates step-by-step!
   for (const [k, u] of occupied.entries()) {
     if (u.faction === unit.faction && visited.has(k)) {
       visited.delete(k);
@@ -132,8 +139,12 @@ export function computeReachableTiles(
 
 export function reconstructPath(
   targetKey: string,
-  visited: Map<string, { cost: number; parent: string | null }>
+  visited: Map<string, { cost: number; parent: string | null; path?: AxialCoord[] }>
 ): AxialCoord[] {
+  const entry = visited.get(targetKey);
+  if (entry?.path && entry.path.length > 0) {
+    return entry.path;
+  }
   const path: AxialCoord[] = [];
   let cur: string | null = targetKey;
   while (cur) {

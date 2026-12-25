@@ -7,7 +7,8 @@ export type TerrainTextureKey =
   | 'crystal_cyan'
   | 'crystal_violet'
   | 'pad_gold'
-  | 'pad_cyan';
+  | 'pad_cyan'
+  | 'star_node';
 
 /**
  * Relative paths (./assets/...) are required so Vite `base: './'` works
@@ -25,6 +26,7 @@ export const ASSET_MANIFEST = {
     crystal_violet: './assets/tiles/hex_crystal_violet.png',
     pad_gold: './assets/tiles/hex_pad_gold.png',
     pad_cyan: './assets/tiles/hex_pad_cyan.png',
+    star_node: './assets/tiles/hex_star_node.png',
   } satisfies Record<TerrainTextureKey, string>,
   // Optional pre-baked floating island backdrop for Stage 1+
   islandBackdrop: {
@@ -94,7 +96,7 @@ export function mapTerrainToTextureKey(
     case 'stone':
       return 'stone';
     case 'shrine':
-      return nodeOwner === 'player' ? 'pad_cyan' : 'pad_gold';
+      return 'star_node';
     case 'water':
       return 'pad_cyan';
     case 'cliff':

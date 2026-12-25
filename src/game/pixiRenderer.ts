@@ -467,13 +467,15 @@ export class SpaceTacticsRenderer {
           const anchorY =
             key === 'crystal_violet'
               ? 0.67
-              : key === 'crystal_cyan' || key === 'relic_altar' || key === 'demonic_spires'
-                ? 0.61
-                : key === 'amber_crystals' || key === 'biolum_fungi' || key === 'alien_roots'
-                  ? 0.58
-                  : key === 'pad_gold' || key === 'pad_cyan' || key === 'power_reactor' || key === 'warp_pad'
-                    ? 0.53
-                    : 0.51;
+              : key === 'star_node'
+                ? 0.62
+                : key === 'crystal_cyan' || key === 'relic_altar' || key === 'demonic_spires'
+                  ? 0.61
+                  : key === 'amber_crystals' || key === 'biolum_fungi' || key === 'alien_roots'
+                    ? 0.58
+                    : key === 'pad_gold' || key === 'pad_cyan' || key === 'power_reactor' || key === 'warp_pad'
+                      ? 0.53
+                      : 0.51;
           spr.anchor.set(0.5, anchorY);
           spr.position.set(pos.x, pos.y + 4);
           spr.width = 84;

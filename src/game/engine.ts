@@ -745,8 +745,14 @@ export class TacticsEngine {
     const clickedUnit = this.getUnitAt(q, r);
     const active = this.getActiveUnit();
 
-    if (active && this.actionMode === 'summon' && this.pendingSummonTemplate && this.summonTiles.has(key)) {
-      void this.executeSummon(active, this.pendingSummonTemplate, q, r);
+    if (active && this.actionMode === 'summon' && this.pendingSummonTemplate) {
+      if (this.summonTiles.has(key)) {
+        void this.executeSummon(active, this.pendingSummonTemplate, q, r);
+      } else {
+        this.logMessage = `請點擊金黃色範圍部署【${this.pendingSummonTemplate.name}】（按「取消」可退出部署）`;
+        sound.select();
+        this.emitHud();
+      }
       return;
     }
     if (active && this.actionMode === 'heal' && clickedUnit && this.healTargets.has(key)) {

@@ -102,26 +102,23 @@ export function buildStage2(): StageConfig {
       }
 
       // Star-Energy Nodes (4 total): Player owns 2, Neutral 1 (close to player!), Enemy 1
+      // Uses standalone hex_star_node.png exclusively (no spriteOverride overlap).
       if (q === -1 && r === 2) {
         terrain = 'shrine';
         height = 3;
         nodeOwner = 'player';
-        spriteOverride = 'relic_altar';
       } else if (q === 1 && r === 1) {
         terrain = 'shrine';
         height = 2;
         nodeOwner = 'player';
-        spriteOverride = 'power_reactor';
       } else if (q === -2 && r === 0) {
         terrain = 'shrine';
         height = 2;
         nodeOwner = null;
-        spriteOverride = 'relic_altar';
       } else if (q === 2 && r === -2) {
         terrain = 'shrine';
         height = 1;
         nodeOwner = 'enemy';
-        spriteOverride = 'power_reactor';
       }
 
       tiles.set(coordKey(q, r), {
