@@ -880,16 +880,20 @@ export class TacticsEngine {
     const tPos = axialToWorld(target.q, target.r, tTile?.height ?? 1);
     attacker.facing = tPos.x >= aPos.x ? 1 : -1;
 
-    if (attacker.spriteKey === 'player_commander') {
-      this.commanderCastDuration = 0.56;
-      this.commanderCastTimer = 0;
-    } else if (UNIT_ASSET_MANIFEST[attacker.spriteKey]?.skins.default?.sheets.attack) {
-      this.unitAnimTimers.set(attacker.uid, { type: 'attack', timer: 0, duration: 0.54 });
-    }
-
     const forecast = this.calculateCombat(attacker, target);
     const dist = hexDistance(attacker, target);
     const elColor = ELEMENTS[attacker.element].particle;
+
+    if (attacker.spriteKey === 'player_commander') {
+      if (dist <= 1) {
+        this.unitAnimTimers.set(attacker.uid, { type: 'attack', timer: 0, duration: 0.62 });
+      } else {
+        this.commanderCastDuration = 0.66;
+        this.commanderCastTimer = 0;
+      }
+    } else if (UNIT_ASSET_MANIFEST[attacker.spriteKey]?.skins.default?.sheets.attack) {
+      this.unitAnimTimers.set(attacker.uid, { type: 'attack', timer: 0, duration: 0.54 });
+    }
 
     if (dist > 1) {
       if (this.rendererReady && attacker.isCommander) {

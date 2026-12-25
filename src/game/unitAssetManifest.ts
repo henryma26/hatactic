@@ -52,7 +52,8 @@ export const UNIT_ASSET_MANIFEST: Record<string, UnitAssetEntry> = {
         sheets: {
           // Disabled old 117x220 idle.png so the new crisp 184x450 HD standee.png is displayed at idle!
           walk: { url: './assets/units/player_commander/default/walk.png', frames: 4 },
-          cast: { url: './assets/units/player_commander/default/cast.png', frames: 4 },
+          attack: { url: './assets/units/player_commander/default/attack.png', frames: 6, height: 108 },
+          cast: { url: './assets/units/player_commander/default/cast.png', frames: 6, height: 108 },
           summon: { url: './assets/units/player_commander/default/summon.png', frames: 4, height: 112 },
           hit: { url: './assets/units/player_commander/default/hit.png', frames: 4 },
           victory: { url: './assets/units/player_commander/default/victory.png', frames: 2 },
