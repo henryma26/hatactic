@@ -27,7 +27,7 @@ import {
 } from './hex';
 import { buildStage1, createUnit, ENEMY_SUMMON_POOL, MAX_UNITS_PER_SIDE, SUMMON_POOL } from './stage1';
 import { buildStage2 } from './stage2';
-import { sound } from './audio';
+import { sound, STAGE_BGM } from './audio';
 import { SpaceTacticsRenderer, type UnitAnimTimer } from './pixiRenderer';
 import { toTokenElement } from './themeTokens';
 import { UNIT_ASSET_MANIFEST } from './unitAssetManifest';
@@ -225,6 +225,8 @@ export class TacticsEngine {
     if (this.rendererReady && overrides.length > 0) {
       void this.renderer.ensureExtraTilesLoaded(overrides);
     }
+    sound.playBgm(STAGE_BGM[this.currentStage] ?? null);
+    sound.preloadSfx('./assets/audio/sfx/main_smash.mp3');
     sound.turnPlayer();
     this.phase = 'player';
     this.advanceToNextActor();
@@ -248,7 +250,7 @@ export class TacticsEngine {
   }
 
   public toggleMute(): boolean {
-    sound.muted = !sound.muted;
+    sound.setMuted(!sound.muted);
     this.emitHud();
     return sound.muted;
   }
@@ -934,7 +936,7 @@ export class TacticsEngine {
     }
     this.shakeTimer = forecast.relation === 'counter' ? 0.24 : 0.14;
     this.shakeStrength = forecast.relation === 'counter' ? 7 : 4;
-    sound.hit(forecast.relation === 'counter');
+    sound.attackForUnit(attacker.spriteKey, forecast.relation === 'counter');
 
     this.spawnBurst(tPos.x, tPos.y - 24, elColor, forecast.relation === 'counter' ? 20 : 12);
     const tag = forecast.relation === 'counter' ? ' 克制!' : forecast.relation === 'weak' ? ' 抵抗' : '';
@@ -1105,10 +1107,12 @@ export class TacticsEngine {
     const commanderAlive = Boolean(this.getPlayerCommander());
     if (!bossAlive) {
       this.phase = 'victory';
+      sound.pauseBgm();
       sound.victory();
       this.logMessage = '開拓成功！失控核心「骸曜」已被淨化！';
     } else if (!commanderAlive) {
       this.phase = 'defeat';
+      sound.pauseBgm();
       sound.defeat();
       this.logMessage = '任務中斷：星拓指揮官「陸離」撤離。';
     }

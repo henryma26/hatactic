@@ -1,20 +1,138 @@
 /**
- * Lightweight Web Audio synthesizer for crisp tactical retro-modern SFX.
+ * Lightweight Web Audio synthesizer + HTMLAudio BGM / file-backed SFX engine.
+ * Supports relative paths (./assets/audio/...) for GitHub Pages compatibility.
  */
+
+const UNIT_ATTACK_SFX: Record<string, string> = {
+  player_commander: './assets/audio/sfx/main_smash.mp3',
+};
+
+export const STAGE_BGM: Record<number, string> = {
+  1: './assets/audio/bgm/bgm1_relax.mp3',
+};
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
+  private bgmAudio: HTMLAudioElement | null = null;
+  private currentBgmUrl: string | null = null;
+  private sfxBuffers = new Map<string, AudioBuffer>();
+  private sfxLoading = new Set<string>();
   public muted = false;
 
   private ensure(): AudioContext | null {
     if (this.muted) return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (!this.bgmAudio) return;
+    if (muted) {
+      this.bgmAudio.pause();
+    } else if (this.currentBgmUrl) {
+      this.bgmAudio.play().catch(() => {});
+    }
+  }
+
+  public playBgm(url: string | null): void {
+    if (!url) {
+      this.stopBgm();
+      return;
+    }
+    if (this.currentBgmUrl === url && this.bgmAudio) {
+      if (!this.muted && this.bgmAudio.paused) {
+        this.bgmAudio.play().catch(() => {});
+      }
+      return;
+    }
+    this.stopBgm();
+    this.currentBgmUrl = url;
+    const audio = new Audio(url);
+    audio.loop = true;
+    audio.volume = 0.36;
+    audio.preload = 'auto';
+    this.bgmAudio = audio;
+    if (!this.muted) {
+      audio.play().catch(() => {});
+    }
+  }
+
+  public stopBgm(): void {
+    if (this.bgmAudio) {
+      this.bgmAudio.pause();
+      this.bgmAudio.currentTime = 0;
+      this.bgmAudio = null;
+    }
+    this.currentBgmUrl = null;
+  }
+
+  public pauseBgm(): void {
+    this.bgmAudio?.pause();
+  }
+
+  /** Preload a short SFX file into Web Audio buffer cache for zero-latency playback */
+  public preloadSfx(url: string): void {
+    if (this.sfxBuffers.has(url) || this.sfxLoading.has(url)) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.sfxLoading.add(url);
+    fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject()))
+      .then((buf) => ctx.decodeAudioData(buf))
+      .then((decoded) => {
+        this.sfxBuffers.set(url, decoded);
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.sfxLoading.delete(url);
+      });
+  }
+
+  public playSfxFile(url: string, volume = 0.72): boolean {
+    if (this.muted) return true;
+    const ctx = this.ensure();
+    const buf = this.sfxBuffers.get(url);
+    if (ctx && buf) {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = buf;
+      gain.gain.value = volume;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(0);
+      return true;
+    }
+    // Kick off Web Audio preload for next time and play immediately via HTMLAudio fallback
+    this.preloadSfx(url);
+    try {
+      const el = new Audio(url);
+      el.volume = Math.min(1, volume);
+      el.play().catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public attackForUnit(spriteKey: string, isCounter = false): void {
+    const sfxUrl = UNIT_ATTACK_SFX[spriteKey];
+    if (sfxUrl) {
+      const ok = this.playSfxFile(sfxUrl, isCounter ? 0.85 : 0.75);
+      if (ok) {
+        if (isCounter) this.tone(680, 1020, 0.11, 'triangle', 0.06, 0.03);
+        return;
+      }
+    }
+    this.hit(isCounter);
   }
 
   private tone(freq: number, endFreq: number, dur: number, type: OscillatorType, vol = 0.08, delay = 0): void {
