@@ -69,6 +69,7 @@ const ucSkill = document.getElementById('uc-skill')!;
 const unitActions = document.getElementById('unit-actions')!;
 const btnActAttack = document.getElementById('btn-act-attack') as HTMLButtonElement;
 const btnActHeal = document.getElementById('btn-act-heal') as HTMLButtonElement;
+const btnActFacing = document.getElementById('btn-act-facing') as HTMLButtonElement;
 const btnActWait = document.getElementById('btn-act-wait') as HTMLButtonElement;
 const btnActCancel = document.getElementById('btn-act-cancel') as HTMLButtonElement;
 const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
@@ -217,7 +218,7 @@ function renderHud(s: HudSnapshot): void {
     ucName.textContent = u.name;
     ucFaction.textContent = u.faction === 'player' ? '我方' : '敵軍';
     ucFaction.classList.toggle('enemy', u.faction === 'enemy');
-    ucArchetype.textContent = `${u.archetype} · WT ${u.wt} / ${u.baseWt}`;
+    ucArchetype.textContent = `${u.archetype} · WT ${u.wt}/${u.baseWt} · ${u.facing === 1 ? '朝右 →' : '← 朝左'}`;
 
     const pct = Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100));
     ucHpFill.style.width = `${pct}%`;
@@ -249,11 +250,14 @@ function renderHud(s: HudSnapshot): void {
   }
 
   const isActivePlayer = Boolean(s.activeUnitId && s.phase === 'player' && s.selectedUnit?.uid === s.activeUnitId);
-  if (isActivePlayer && u && !u.acted) {
+  if (isActivePlayer && u) {
     unitActions.classList.remove('hidden');
-    btnActAttack.classList.toggle('active', s.actionMode === 'attack');
+    btnActAttack.disabled = u.acted;
+    btnActAttack.classList.toggle('active', !u.acted && s.actionMode === 'attack');
     btnActHeal.classList.toggle('hidden', !u.canHeal);
-    btnActHeal.classList.toggle('active', s.actionMode === 'heal');
+    btnActHeal.disabled = u.acted;
+    btnActHeal.classList.toggle('active', !u.acted && s.actionMode === 'heal');
+    btnActFacing.disabled = false;
   } else {
     unitActions.classList.add('hidden');
   }
@@ -335,6 +339,7 @@ btnEndTurn.addEventListener('click', () => engine.endPlayerTurn());
 btnUndo.addEventListener('click', () => engine.undoLastAction());
 btnActAttack.addEventListener('click', () => engine.triggerAttackMode());
 btnActHeal.addEventListener('click', () => engine.triggerHealMode());
+btnActFacing.addEventListener('click', () => engine.toggleFacing());
 btnQuickSummon.addEventListener('click', () => summonModal.classList.remove('hidden'));
 btnCloseSummon.addEventListener('click', () => summonModal.classList.add('hidden'));
 btnActWait.addEventListener('click', () => engine.waitSelectedUnit());
@@ -351,5 +356,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     engine.undoLastAction();
+  } else if (e.key.toLowerCase() === 'f') {
+    engine.toggleFacing();
   }
 });

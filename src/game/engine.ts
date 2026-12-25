@@ -166,6 +166,7 @@ export class TacticsEngine {
     this.projectiles = [];
     this.summonBeams = [];
     this.isAnimating = false;
+    for (const u of this.units) this.faceNearestEnemy(u);
     this.logMessage = '開拓目標：淨化「骸曜」· 依 WT 行動軸輪流出手！';
     this.resetCamera();
     this.emitHud();
@@ -431,6 +432,38 @@ export class TacticsEngine {
     this.computeTargets(u);
     sound.select();
     this.logMessage = '選擇紅色目標進行攻擊';
+    this.emitHud();
+  }
+
+  /** Computes and sets a unit's facing (right +1 / left -1) toward the nearest enemy unit */
+  private faceNearestEnemy(unit: Unit): void {
+    const opponents = this.units.filter((u) => u.hp > 0 && u.faction !== unit.faction);
+    if (opponents.length === 0) return;
+    let nearest = opponents[0];
+    let bestDist = hexDistance(unit, nearest);
+    for (let i = 1; i < opponents.length; i++) {
+      const d = hexDistance(unit, opponents[i]);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = opponents[i];
+      }
+    }
+    const uTile = this.tiles.get(coordKey(unit.q, unit.r));
+    const nTile = this.tiles.get(coordKey(nearest.q, nearest.r));
+    const uPos = axialToWorld(unit.q, unit.r, uTile?.height ?? 1);
+    const nPos = axialToWorld(nearest.q, nearest.r, nTile?.height ?? 1);
+    if (Math.abs(nPos.x - uPos.x) > 1) {
+      unit.facing = nPos.x >= uPos.x ? 1 : -1;
+    }
+  }
+
+  /** Freely flips the active player unit's facing direction (zero WT cost) */
+  public toggleFacing(): void {
+    const active = this.getActiveUnit();
+    if (!active || active.faction !== 'player' || this.phase !== 'player' || this.isAnimating) return;
+    active.facing = active.facing === 1 ? -1 : 1;
+    sound.select();
+    this.logMessage = `${active.name} 轉向：${active.facing === 1 ? '面向右方 →' : '← 面向左方'}`;
     this.emitHud();
   }
 
@@ -948,6 +981,7 @@ export class TacticsEngine {
     const newUnit = createUnit(tpl, q, r, commander.faction === 'player' ? 1 : -1, initWt);
     newUnit.spawnScale = 0.05;
     this.units.push(newUnit);
+    this.faceNearestEnemy(newUnit);
 
     this.spawnFloatingText(
       pos.x,
