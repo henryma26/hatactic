@@ -93,6 +93,12 @@
           </div>
         </header>
 
+        <!-- WT Action Timeline Bar (Vantage Master Style) -->
+        <div id="timeline-bar" class="timeline-bar" aria-label="行動順序軸">
+          <span class="tl-label">行動順序</span>
+          <div id="timeline-items" class="timeline-items"></div>
+        </div>
+
         <!-- Toggleable Five Elements Wheel -->
         <aside id="element-popover" class="element-popover hidden">
           <div class="popover-header">
@@ -203,14 +209,13 @@
             <div id="unit-actions" class="unit-actions hidden">
               <button id="btn-act-attack" class="action-btn btn-danger">攻擊</button>
               <button id="btn-act-heal" class="action-btn btn-heal hidden">治療</button>
-              <button id="btn-act-summon" class="action-btn btn-summon hidden">召喚援軍</button>
               <button id="btn-act-wait" class="action-btn">待機</button>
               <button id="btn-act-cancel" class="action-btn btn-ghost">取消</button>
             </div>
             <div class="global-actions">
               <button id="btn-undo" class="btn-undo" disabled title="還原上一步指令 (Ctrl+Z)">↩ 還原</button>
               <button id="btn-quick-summon" class="btn-quick-summon">躍遷部署</button>
-              <button id="btn-end-turn" class="btn-end-turn">結束回合</button>
+              <button id="btn-end-turn" class="btn-end-turn">結束行動</button>
             </div>
           </section>
         </footer>

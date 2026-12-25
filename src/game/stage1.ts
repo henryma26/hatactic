@@ -17,8 +17,9 @@ export const PLAYER_TEMPLATES: Record<string, UnitTemplate> = {
     move: 3,
     rangeMin: 1,
     rangeMax: 2,
-    skillLabel: '軌道躍遷：每回合消耗星能部署 1 名五行先遣英雄',
-    isCommander: true
+    baseWt: 85,
+    skillLabel: '軌道躍遷：部署 1 名五行先遣英雄（WT 回復較高）',
+    isCommander: true,
   },
   metal: {
     id: 'metal',
@@ -33,8 +34,9 @@ export const PLAYER_TEMPLATES: Record<string, UnitTemplate> = {
     move: 3,
     rangeMin: 1,
     rangeMax: 1,
+    baseWt: 90,
     skillLabel: '高頻合金刃：克制木屬性 ×1.35',
-    summonCost: 22
+    summonCost: 22,
   },
   wood: {
     id: 'wood',
@@ -49,8 +51,9 @@ export const PLAYER_TEMPLATES: Record<string, UnitTemplate> = {
     move: 3,
     rangeMin: 2,
     rangeMax: 3,
-    skillLabel: '生態光矢：射程 2–3 格，克制土屬性',
-    summonCost: 24
+    baseWt: 75,
+    skillLabel: '生態光矢：快節奏射程 2–3，克制土',
+    summonCost: 24,
   },
   water: {
     id: 'water',
@@ -65,10 +68,11 @@ export const PLAYER_TEMPLATES: Record<string, UnitTemplate> = {
     move: 3,
     rangeMin: 1,
     rangeMax: 2,
-    skillLabel: '星泉修復：可治療 2 格內隊友 26 HP，克制火',
+    baseWt: 100,
+    skillLabel: '星泉修復：治療 2 格內隊友 26 HP，克制火',
     canHeal: true,
     healPower: 26,
-    summonCost: 28
+    summonCost: 28,
   },
   fire: {
     id: 'fire',
@@ -83,8 +87,9 @@ export const PLAYER_TEMPLATES: Record<string, UnitTemplate> = {
     move: 4,
     rangeMin: 1,
     rangeMax: 1,
-    skillLabel: '熔焰突進：高機動力，克制金屬性',
-    summonCost: 26
+    baseWt: 65,
+    skillLabel: '熔焰突進：極短 WT 高頻行動，克制金',
+    summonCost: 26,
   },
   earth: {
     id: 'earth',
@@ -99,9 +104,10 @@ export const PLAYER_TEMPLATES: Record<string, UnitTemplate> = {
     move: 2,
     rangeMin: 1,
     rangeMax: 1,
-    skillLabel: '重力偏折盾：高防禦高血量，克制水屬性',
-    summonCost: 22
-  }
+    baseWt: 120,
+    skillLabel: '重力偏折盾：高防厚血（WT 較長），克制水',
+    summonCost: 22,
+  },
 };
 
 export const ENEMY_TEMPLATES: Record<string, UnitTemplate> = {
@@ -118,8 +124,9 @@ export const ENEMY_TEMPLATES: Record<string, UnitTemplate> = {
     move: 3,
     rangeMin: 1,
     rangeMax: 2,
+    baseWt: 95,
     skillLabel: '目標：淨化 / 擊敗此核心主體即可完成開拓',
-    isCommander: true
+    isCommander: true,
   },
   metal: {
     id: 'enemy_metal',
@@ -134,8 +141,9 @@ export const ENEMY_TEMPLATES: Record<string, UnitTemplate> = {
     move: 4,
     rangeMin: 1,
     rangeMax: 1,
-    skillLabel: '鋸刃突襲：克制木屬性',
-    summonCost: 22
+    baseWt: 70,
+    skillLabel: '鋸刃突襲：高速單位，克制木屬性',
+    summonCost: 22,
   },
   wood: {
     id: 'enemy_wood',
@@ -150,8 +158,9 @@ export const ENEMY_TEMPLATES: Record<string, UnitTemplate> = {
     move: 3,
     rangeMin: 1,
     rangeMax: 1,
+    baseWt: 80,
     skillLabel: '孢子利爪：克制土屬性',
-    summonCost: 22
+    summonCost: 22,
   },
   water: {
     id: 'enemy_water',
@@ -166,8 +175,9 @@ export const ENEMY_TEMPLATES: Record<string, UnitTemplate> = {
     move: 3,
     rangeMin: 1,
     rangeMax: 2,
+    baseWt: 95,
     skillLabel: '星瀾震盪：壓制火屬性單位',
-    summonCost: 26
+    summonCost: 26,
   },
   fire: {
     id: 'enemy_fire',
@@ -182,8 +192,9 @@ export const ENEMY_TEMPLATES: Record<string, UnitTemplate> = {
     move: 2,
     rangeMin: 1,
     rangeMax: 2,
+    baseWt: 105,
     skillLabel: '熱能砲擊：克制金屬性',
-    summonCost: 26
+    summonCost: 26,
   },
   earth: {
     id: 'enemy_earth',
@@ -198,9 +209,10 @@ export const ENEMY_TEMPLATES: Record<string, UnitTemplate> = {
     move: 2,
     rangeMin: 1,
     rangeMax: 1,
-    skillLabel: '重力衝擊：克制水屬性',
-    summonCost: 24
-  }
+    baseWt: 125,
+    skillLabel: '重力衝擊：慢速重裝，克制水屬性',
+    summonCost: 24,
+  },
 };
 
 export const SUMMON_POOL: UnitTemplate[] = [
@@ -208,7 +220,7 @@ export const SUMMON_POOL: UnitTemplate[] = [
   PLAYER_TEMPLATES.wood,
   PLAYER_TEMPLATES.water,
   PLAYER_TEMPLATES.fire,
-  PLAYER_TEMPLATES.earth
+  PLAYER_TEMPLATES.earth,
 ];
 
 export const ENEMY_SUMMON_POOL: UnitTemplate[] = [
@@ -216,11 +228,11 @@ export const ENEMY_SUMMON_POOL: UnitTemplate[] = [
   ENEMY_TEMPLATES.wood,
   ENEMY_TEMPLATES.water,
   ENEMY_TEMPLATES.fire,
-  ENEMY_TEMPLATES.earth
+  ENEMY_TEMPLATES.earth,
 ];
 
 let uidCounter = 1;
-export function createUnit(tpl: UnitTemplate, q: number, r: number, facing: 1 | -1 = 1): Unit {
+export function createUnit(tpl: UnitTemplate, q: number, r: number, facing: 1 | -1 = 1, initialWt?: number): Unit {
   return {
     ...tpl,
     uid: `u_${uidCounter++}_${tpl.id}`,
@@ -230,11 +242,12 @@ export function createUnit(tpl: UnitTemplate, q: number, r: number, facing: 1 | 
     facing,
     acted: false,
     moved: false,
+    wt: initialWt ?? Math.round(tpl.baseWt * 0.78),
     animOffsetX: 0,
     animOffsetY: 0,
     hitFlash: 0,
     bobPhase: Math.random() * Math.PI * 2,
-    spawnScale: 1
+    spawnScale: 1,
   };
 }
 
@@ -255,7 +268,6 @@ export function buildStage1(): { tiles: Map<string, Tile>; units: Unit[] } {
       let prop: Tile['prop'];
       let nodeOwner: Tile['nodeOwner'] = undefined;
 
-      // Bisecting astral river across r = 0
       if (r === 0) {
         if (q === 0) {
           terrain = 'bridge';
@@ -270,7 +282,6 @@ export function buildStage1(): { tiles: Map<string, Tile>; units: Unit[] } {
         }
       }
 
-      // Northern corrupted alloy platform
       if (r <= -2 && q >= -1 && q <= 2) {
         terrain = 'stone';
         height = r === -4 ? 3 : 2;
@@ -278,21 +289,18 @@ export function buildStage1(): { tiles: Map<string, Tile>; units: Unit[] } {
         if (q === 2 && r === -3) prop = 'banner';
       }
 
-      // Southern landing pad terrace
       if (r >= 2 && q >= -2 && q <= 1) {
         terrain = 'stone';
         height = r === 4 ? 2 : 1;
         if (q === 0 && r === 3) prop = 'lantern';
       }
 
-      // Elevated side crystal spires
       if ((q === -4 && r === 1) || (q === 4 && r === -1)) {
         terrain = 'cliff';
         height = 3;
         prop = 'crystal';
       }
 
-      // Bioluminescent crystal-tree groves
       if (
         (q === -2 && r === 1) ||
         (q === -3 && r === 2) ||
@@ -307,7 +315,6 @@ export function buildStage1(): { tiles: Map<string, Tile>; units: Unit[] } {
         prop = hash % 2 === 0 ? 'tree' : 'bamboo';
       }
 
-      // Four Star-Energy Nodes (星能節點)
       if (q === -1 && r === 2) {
         terrain = 'shrine';
         height = 2;
@@ -337,15 +344,16 @@ export function buildStage1(): { tiles: Map<string, Tile>; units: Unit[] } {
         height,
         prop,
         nodeOwner,
-        decorSeed: hash
+        decorSeed: hash,
       });
     }
   }
 
   uidCounter = 1;
+  // Player Commander starts active (WT = 0); Enemy Boss starts at WT = 25
   const units: Unit[] = [
-    createUnit(PLAYER_TEMPLATES.commander, -1, 3, 1),
-    createUnit(ENEMY_TEMPLATES.boss, 1, -3, -1)
+    createUnit(PLAYER_TEMPLATES.commander, -1, 3, 1, 0),
+    createUnit(ENEMY_TEMPLATES.boss, 1, -3, -1, 25),
   ];
 
   return { tiles, units };

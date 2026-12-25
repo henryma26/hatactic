@@ -51,6 +51,8 @@ export interface UnitTemplate {
   healPower?: number;
   summonCost?: number;
   flying?: boolean;
+  /** Base recovery Wait Time after acting (lower = faster unit) */
+  baseWt: number;
 }
 
 export interface Unit extends UnitTemplate {
@@ -61,6 +63,8 @@ export interface Unit extends UnitTemplate {
   facing: 1 | -1; // 1 = right, -1 = left
   acted: boolean;
   moved: boolean;
+  /** Current remaining Wait Time (0 = active now) */
+  wt: number;
   // Visual animation state
   visX?: number;
   visY?: number;
@@ -69,6 +73,17 @@ export interface Unit extends UnitTemplate {
   hitFlash: number;
   bobPhase: number;
   spawnScale: number; // pop-in scale when summoned (0..1)
+}
+
+export interface TimelineEntry {
+  uid: string;
+  name: string;
+  faction: Faction;
+  element: ElementType;
+  spriteKey: string;
+  wt: number;
+  isActive: boolean;
+  isCommander?: boolean;
 }
 
 export interface Particle {
@@ -130,6 +145,7 @@ export interface CombatForecast {
 export interface HudSnapshot {
   phase: GamePhase;
   turn: number;
+  worldTime: number;
   timeOfDay: TimeOfDay;
   mp: number;
   enemyMp: number;
@@ -140,6 +156,9 @@ export interface HudSnapshot {
   enemyUnits: number;
   maxUnitsPerSide: number;
   selectedUnit: Unit | null;
+  activeUnitId: string | null;
+  activeUnitName: string | null;
+  timeline: TimelineEntry[];
   actionMode: ActionMode;
   hoveredTile: Tile | null;
   forecast: CombatForecast | null;

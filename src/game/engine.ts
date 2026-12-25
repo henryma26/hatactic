@@ -8,6 +8,7 @@ import {
   Projectile,
   SummonBeam,
   Tile,
+  TimelineEntry,
   TimeOfDay,
   Unit,
   UnitTemplate,
@@ -35,6 +36,10 @@ interface UndoSnapshot {
   mp: number;
   enemyMp: number;
   playerSummonedThisTurn: boolean;
+  activeUnitId: string | null;
+  worldTime: number;
+  turn: number;
+  timeIndex: number;
   kills: number;
   logMessage: string;
 }
@@ -52,13 +57,16 @@ export class TacticsEngine {
   private undoStack: UndoSnapshot[] = [];
 
   private phase: GamePhase = 'title';
-  private turn = 1;
+  private turn = 1; // World cycle counter (advances every 100 WT)
+  private worldTime = 0;
+  private nextCycleTime = 100;
   private timeIndex = 0;
   private mp = 60;
   private enemyMp = 60;
+  private activeUnitId: string | null = null;
   private playerSummonedThisTurn = false;
   private kills = 0;
-  private logMessage = '開拓目標：淨化「骸曜」· 點擊「躍遷部署」召喚先遣英雄！';
+  private logMessage = '開拓目標：淨化「骸曜」· 依 WT 行動軸輪流出手！';
 
   private selectedUnitId: string | null = null;
   private actionMode: ActionMode = 'idle';
@@ -137,9 +145,12 @@ export class TacticsEngine {
     });
 
     this.turn = 1;
+    this.worldTime = 0;
+    this.nextCycleTime = 100;
     this.timeIndex = 0;
     this.mp = 60;
     this.enemyMp = 60;
+    this.activeUnitId = null;
     this.playerSummonedThisTurn = false;
     this.undoStack = [];
     this.kills = 0;
@@ -155,7 +166,7 @@ export class TacticsEngine {
     this.projectiles = [];
     this.summonBeams = [];
     this.isAnimating = false;
-    this.logMessage = '開拓目標：淨化「骸曜」· 點擊「躍遷部署」召喚先遣英雄！';
+    this.logMessage = '開拓目標：淨化「骸曜」· 依 WT 行動軸輪流出手！';
     this.resetCamera();
     this.emitHud();
   }
@@ -163,15 +174,7 @@ export class TacticsEngine {
   public startGame(): void {
     sound.turnPlayer();
     this.phase = 'player';
-    const cmd = this.getPlayerCommander();
-    if (cmd) {
-      this.selectedUnitId = cmd.uid;
-      this.actionMode = 'move';
-      this.reachable = computeReachableTiles(cmd, this.tiles, this.units);
-      this.computeTargets(cmd);
-    }
-    this.logMessage = '登陸成功！按「躍遷部署」從軌道召喚先遣英雄';
-    this.emitHud();
+    this.advanceToNextActor();
   }
 
   public restartGame(): void {
@@ -197,12 +200,10 @@ export class TacticsEngine {
     return sound.muted;
   }
 
-  /** External hook to attach a loaded Spine 4.2 Container to a unit */
   public attachSpineView(unitId: string, spineView: Container): void {
     this.spineViews.set(unitId, spineView);
   }
 
-  /** External hook for Spine event_vfx_spawn to trigger glowing PixiJS beam */
   public triggerCommandBeam(fromUnitId: string, toUnitId?: string): void {
     if (!this.rendererReady) return;
     const from = this.units.find((u) => u.uid === fromUnitId);
@@ -216,6 +217,11 @@ export class TacticsEngine {
 
   private getTimeOfDay(): TimeOfDay {
     return TIME_ORDER[this.timeIndex % TIME_ORDER.length];
+  }
+
+  private getActiveUnit(): Unit | null {
+    if (!this.activeUnitId) return null;
+    return this.units.find((u) => u.uid === this.activeUnitId && u.hp > 0) ?? null;
   }
 
   private getSelectedUnit(): Unit | null {
@@ -253,18 +259,174 @@ export class TacticsEngine {
   }
 
   private canPlayerSummon(): boolean {
+    const active = this.getActiveUnit();
     const cmd = this.getPlayerCommander();
-    if (!cmd || this.phase !== 'player' || this.playerSummonedThisTurn) return false;
+    if (!cmd || !active || active.uid !== cmd.uid) return false;
+    if (this.phase !== 'player' || this.playerSummonedThisTurn) return false;
     if (this.countUnits('player') >= MAX_UNITS_PER_SIDE) return false;
     if (this.getOpenSummonTiles(cmd).length === 0) return false;
     return this.mp >= 22;
   }
 
+  // ===== WT TIMELINE CORE (VANTAGE MASTER STYLE) =====
+
+  /** Computes the next `count` turns along the WT timeline without mutating state */
+  private computeTimelineForecast(count = 8): TimelineEntry[] {
+    const alive = this.units.filter((u) => u.hp > 0);
+    if (alive.length === 0) return [];
+
+    const sim = alive.map((u) => ({
+      uid: u.uid,
+      name: u.name,
+      faction: u.faction,
+      element: u.element,
+      spriteKey: u.spriteKey,
+      wt: u.uid === this.activeUnitId ? 0 : u.wt,
+      baseWt: u.baseWt,
+      isCommander: u.isCommander,
+    }));
+
+    const out: TimelineEntry[] = [];
+    for (let step = 0; step < count; step++) {
+      sim.sort((a, b) => {
+        if (a.wt !== b.wt) return a.wt - b.wt;
+        if (a.faction !== b.faction) return a.faction === 'player' ? -1 : 1;
+        return a.baseWt - b.baseWt;
+      });
+      const next = sim[0];
+      const delta = next.wt;
+      for (const s of sim) s.wt -= delta;
+
+      out.push({
+        uid: next.uid,
+        name: next.name,
+        faction: next.faction,
+        element: next.element,
+        spriteKey: next.spriteKey,
+        wt: delta,
+        isActive: step === 0 && next.uid === this.activeUnitId,
+        isCommander: next.isCommander,
+      });
+
+      // After acting, simulate standard baseWt recovery
+      next.wt = next.baseWt;
+    }
+    return out;
+  }
+
+  private calculateRecoveryWt(unit: Unit, didMove: boolean, didAct: boolean, didSummon: boolean): number {
+    let mult = 0.6; // quick wait/pass
+    if (didMove && didAct) mult = 1.0;
+    else if (didMove || didAct) mult = 0.85;
+    if (didSummon) mult += 0.35; // orbital warp casting recovery
+    return Math.round(unit.baseWt * mult);
+  }
+
+  private applyWorldCycleTick(): void {
+    this.turn++;
+    this.timeIndex = (this.timeIndex + 1) % TIME_ORDER.length;
+
+    let playerNodes = 0;
+    let enemyNodes = 0;
+    for (const t of this.tiles.values()) {
+      if (t.terrain === 'shrine') {
+        if (t.nodeOwner === 'player') playerNodes++;
+        else if (t.nodeOwner === 'enemy') enemyNodes++;
+      }
+    }
+    const pGain = 10 + playerNodes * 8;
+    const eGain = 10 + enemyNodes * 8;
+    this.mp += pGain;
+    this.enemyMp += eGain;
+
+    for (const u of this.units) {
+      if (u.hp <= 0) continue;
+      const t = this.tiles.get(coordKey(u.q, u.r));
+      if (t?.terrain === 'shrine' && t.nodeOwner === u.faction && u.hp < u.maxHp) {
+        const heal = 8;
+        u.hp = Math.min(u.maxHp, u.hp + heal);
+        const pos = axialToWorld(u.q, u.r, t.height);
+        this.spawnFloatingText(pos.x, pos.y - 48, `+${heal}`, '#66e6a1', 0.85);
+      }
+    }
+  }
+
+  private advanceToNextActor(): void {
+    this.checkVictoryOrDefeat();
+    if (this.phase === 'victory' || this.phase === 'defeat') {
+      this.emitHud();
+      return;
+    }
+
+    const alive = this.units.filter((u) => u.hp > 0);
+    if (alive.length === 0) return;
+
+    alive.sort((a, b) => {
+      if (a.wt !== b.wt) return a.wt - b.wt;
+      if (a.faction !== b.faction) return a.faction === 'player' ? -1 : 1;
+      return a.baseWt - b.baseWt;
+    });
+
+    const next = alive[0];
+    const minWt = next.wt;
+    if (minWt > 0) {
+      for (const u of alive) u.wt = Math.max(0, u.wt - minWt);
+      this.worldTime += minWt;
+      while (this.worldTime >= this.nextCycleTime) {
+        this.nextCycleTime += 100;
+        this.applyWorldCycleTick();
+      }
+    }
+
+    next.acted = false;
+    next.moved = false;
+    this.activeUnitId = next.uid;
+    this.undoStack = [];
+    this.playerSummonedThisTurn = false;
+
+    if (next.faction === 'player') {
+      this.phase = 'player';
+      this.selectedUnitId = next.uid;
+      this.actionMode = 'move';
+      this.reachable = computeReachableTiles(next, this.tiles, this.units);
+      this.computeTargets(next);
+      this.logMessage = `輪到【${next.name}】(WT 0)${next.isCommander ? ' · 可「躍遷部署」' : ''}`;
+      sound.select();
+      this.emitHud();
+    } else {
+      this.phase = 'enemy';
+      this.clearSelection();
+      this.logMessage = `異變單位【${next.name}】行動中…`;
+      this.emitHud();
+      void this.runSingleEnemyTurn(next);
+    }
+  }
+
+  private finishActivePlayerUnit(): void {
+    const active = this.getActiveUnit();
+    if (!active || active.faction !== 'player') return;
+    const recovery = this.calculateRecoveryWt(
+      active,
+      active.moved,
+      active.acted,
+      this.playerSummonedThisTurn && Boolean(active.isCommander),
+    );
+    active.wt = recovery;
+    active.acted = true;
+    active.moved = true;
+    const tile = this.tiles.get(coordKey(active.q, active.r));
+    const pos = axialToWorld(active.q, active.r, tile?.height ?? 1);
+    this.spawnFloatingText(pos.x, pos.y - 68, `WT +${recovery}`, '#7dd3fc', 0.85);
+    this.clearSelection();
+    this.advanceToNextActor();
+  }
+
   // ===== PUBLIC UI ACTIONS =====
 
   public triggerAttackMode(): void {
-    const u = this.getSelectedUnit();
+    const u = this.getActiveUnit();
     if (!u || u.faction !== 'player' || u.acted || this.isAnimating) return;
+    this.selectedUnitId = u.uid;
     this.actionMode = 'attack';
     this.computeTargets(u);
     sound.select();
@@ -273,8 +435,9 @@ export class TacticsEngine {
   }
 
   public triggerHealMode(): void {
-    const u = this.getSelectedUnit();
+    const u = this.getActiveUnit();
     if (!u || !u.canHeal || u.acted || this.isAnimating) return;
+    this.selectedUnitId = u.uid;
     this.actionMode = 'heal';
     this.computeTargets(u);
     sound.select();
@@ -283,8 +446,9 @@ export class TacticsEngine {
   }
 
   public selectSummonTemplate(tpl: UnitTemplate): void {
+    const active = this.getActiveUnit();
     const cmd = this.getPlayerCommander();
-    if (!cmd || this.phase !== 'player' || this.playerSummonedThisTurn) return;
+    if (!cmd || !active || active.uid !== cmd.uid || this.phase !== 'player' || this.playerSummonedThisTurn) return;
     if (this.countUnits('player') >= MAX_UNITS_PER_SIDE) {
       this.logMessage = `我方場上單位已達上限 (${MAX_UNITS_PER_SIDE})`;
       this.emitHud();
@@ -305,7 +469,7 @@ export class TacticsEngine {
     this.attackTargets.clear();
     this.healTargets.clear();
     sound.select();
-    this.logMessage = `點擊指揮官周圍發光格部署【${tpl.name}】`;
+    this.logMessage = `點擊指揮官周圍發光格部署【${tpl.name}】(起始 WT ${Math.round(tpl.baseWt * 0.78)})`;
     this.emitHud();
   }
 
@@ -328,6 +492,10 @@ export class TacticsEngine {
       mp: this.mp,
       enemyMp: this.enemyMp,
       playerSummonedThisTurn: this.playerSummonedThisTurn,
+      activeUnitId: this.activeUnitId,
+      worldTime: this.worldTime,
+      turn: this.turn,
+      timeIndex: this.timeIndex,
       kills: this.kills,
       logMessage: this.logMessage,
     });
@@ -345,28 +513,51 @@ export class TacticsEngine {
     this.mp = snap.mp;
     this.enemyMp = snap.enemyMp;
     this.playerSummonedThisTurn = snap.playerSummonedThisTurn;
+    this.activeUnitId = snap.activeUnitId;
+    this.worldTime = snap.worldTime;
+    this.turn = snap.turn;
+    this.timeIndex = snap.timeIndex;
     this.kills = snap.kills;
-    this.clearSelection();
+
+    const active = this.getActiveUnit();
+    if (active) {
+      this.selectedUnitId = active.uid;
+      this.actionMode = active.moved ? 'attack' : 'move';
+      this.reachable = active.moved ? new Map() : computeReachableTiles(active, this.tiles, this.units);
+      this.computeTargets(active);
+      this.summonTiles.clear();
+      this.pendingSummonTemplate = null;
+    } else {
+      this.clearSelection();
+    }
     sound.cancel();
     this.logMessage = `已還原上一步指令（可再還原 ${this.undoStack.length} 次）`;
     this.emitHud();
   }
 
   public waitSelectedUnit(): void {
-    const u = this.getSelectedUnit();
-    if (!u || u.faction !== 'player' || u.acted || this.isAnimating) return;
-    this.pushUndoSnapshot();
-    u.acted = true;
-    u.moved = true;
-    this.checkNodeCapture(u);
-    this.clearSelection();
+    if (this.phase !== 'player' || this.isAnimating) return;
+    const active = this.getActiveUnit();
+    if (!active || active.faction !== 'player') return;
+    this.checkNodeCapture(active);
     sound.select();
-    this.logMessage = `${u.name} 待機完成（可按「還原」取消）`;
-    this.emitHud();
+    this.finishActivePlayerUnit();
   }
 
   public cancelSelection(): void {
     if (this.isAnimating) return;
+    const active = this.getActiveUnit();
+    if (active && active.faction === 'player') {
+      this.selectedUnitId = active.uid;
+      this.actionMode = active.moved ? 'attack' : 'move';
+      this.reachable = active.moved ? new Map() : computeReachableTiles(active, this.tiles, this.units);
+      this.computeTargets(active);
+      this.summonTiles.clear();
+      this.pendingSummonTemplate = null;
+      sound.cancel();
+      this.emitHud();
+      return;
+    }
     this.clearSelection();
     sound.cancel();
     this.emitHud();
@@ -384,13 +575,7 @@ export class TacticsEngine {
 
   public endPlayerTurn(): void {
     if (this.phase !== 'player' || this.isAnimating) return;
-    this.clearSelection();
-    this.undoStack = [];
-    this.phase = 'enemy';
-    sound.turnEnemy();
-    this.logMessage = '敵方回合：失控核心「骸曜」行動中…';
-    this.emitHud();
-    void this.runEnemyTurn();
+    this.waitSelectedUnit();
   }
 
   // ===== TARGETING & FORECAST =====
@@ -448,21 +633,21 @@ export class TacticsEngine {
 
   private getActiveForecast(): CombatForecast | null {
     if (this.phase !== 'player' || !this.hoveredKey) return null;
-    const sel = this.getSelectedUnit();
-    if (!sel || sel.faction !== 'player' || sel.acted) return null;
+    const active = this.getActiveUnit();
+    if (!active || active.faction !== 'player' || active.acted) return null;
     const [q, r] = this.hoveredKey.split(',').map(Number);
     const target = this.getUnitAt(q, r);
     if (!target) return null;
 
     if (this.actionMode === 'heal' && this.healTargets.has(this.hoveredKey)) {
-      return this.calculateHeal(sel, target);
+      return this.calculateHeal(active, target);
     }
     if (
       (this.actionMode === 'attack' || this.actionMode === 'move') &&
       target.faction === 'enemy' &&
       this.attackTargets.has(this.hoveredKey)
     ) {
-      return this.calculateCombat(sel, target);
+      return this.calculateCombat(active, target);
     }
     return null;
   }
@@ -473,36 +658,36 @@ export class TacticsEngine {
     if (this.phase !== 'player' || this.isAnimating) return;
     const [q, r] = key.split(',').map(Number);
     const clickedUnit = this.getUnitAt(q, r);
-    const sel = this.getSelectedUnit();
+    const active = this.getActiveUnit();
 
-    if (sel && this.actionMode === 'summon' && this.pendingSummonTemplate && this.summonTiles.has(key)) {
-      void this.executeSummon(sel, this.pendingSummonTemplate, q, r);
+    if (active && this.actionMode === 'summon' && this.pendingSummonTemplate && this.summonTiles.has(key)) {
+      void this.executeSummon(active, this.pendingSummonTemplate, q, r);
       return;
     }
-    if (sel && this.actionMode === 'heal' && clickedUnit && this.healTargets.has(key)) {
-      void this.executeHeal(sel, clickedUnit);
+    if (active && this.actionMode === 'heal' && clickedUnit && this.healTargets.has(key)) {
+      void this.executeHeal(active, clickedUnit);
       return;
     }
     if (
-      sel &&
-      sel.faction === 'player' &&
-      !sel.acted &&
+      active &&
+      active.faction === 'player' &&
+      !active.acted &&
       clickedUnit &&
       clickedUnit.faction === 'enemy' &&
       this.attackTargets.has(key)
     ) {
-      void this.executeAttack(sel, clickedUnit);
+      void this.executeAttack(active, clickedUnit);
       return;
     }
     if (
-      sel &&
-      sel.faction === 'player' &&
-      !sel.moved &&
+      active &&
+      active.faction === 'player' &&
+      !active.moved &&
       this.actionMode === 'move' &&
       this.reachable.has(key) &&
-      key !== coordKey(sel.q, sel.r)
+      key !== coordKey(active.q, active.r)
     ) {
-      void this.executeMove(sel, key);
+      void this.executeMove(active, key);
       return;
     }
 
@@ -510,26 +695,31 @@ export class TacticsEngine {
       this.selectedUnitId = clickedUnit.uid;
       this.summonTiles.clear();
       this.pendingSummonTemplate = null;
-      if (clickedUnit.faction === 'player' && !clickedUnit.acted) {
-        this.actionMode = clickedUnit.moved ? 'attack' : 'move';
-        this.reachable = clickedUnit.moved ? new Map() : computeReachableTiles(clickedUnit, this.tiles, this.units);
-        this.computeTargets(clickedUnit);
-        this.logMessage = `已選取【${clickedUnit.name}】(${ELEMENTS[clickedUnit.element].label})${clickedUnit.isCommander && !this.playerSummonedThisTurn ? ' · 可躍遷部署 1 名英雄' : ''}`;
+      if (active && clickedUnit.uid === active.uid) {
+        this.actionMode = active.moved ? 'attack' : 'move';
+        this.reachable = active.moved ? new Map() : computeReachableTiles(active, this.tiles, this.units);
+        this.computeTargets(active);
+        this.logMessage = `目前行動：【${active.name}】(${ELEMENTS[active.element].label}) · WT 0`;
       } else {
         this.actionMode = 'idle';
         this.reachable.clear();
         this.attackTargets.clear();
         this.healTargets.clear();
-        this.logMessage = `檢視【${clickedUnit.name}】(${ELEMENTS[clickedUnit.element].label})`;
+        this.logMessage = `檢視【${clickedUnit.name}】· 剩餘 WT ${clickedUnit.wt}`;
       }
       sound.select();
       this.emitHud();
       return;
     }
 
-    if (this.selectedUnitId) {
-      this.clearSelection();
-      sound.cancel();
+    // Clicking empty tile returns focus to active unit
+    if (active) {
+      this.selectedUnitId = active.uid;
+      this.actionMode = active.moved ? 'attack' : 'move';
+      this.reachable = active.moved ? new Map() : computeReachableTiles(active, this.tiles, this.units);
+      this.computeTargets(active);
+      this.summonTiles.clear();
+      this.pendingSummonTemplate = null;
       this.emitHud();
     }
   }
@@ -583,7 +773,7 @@ export class TacticsEngine {
       this.reachable.clear();
       this.computeTargets(unit);
       this.actionMode = this.attackTargets.size > 0 ? 'attack' : 'idle';
-      this.logMessage = `${unit.name} 移動完畢${unit.isCommander && !this.playerSummonedThisTurn ? '，可躍遷部署或待機' : ''}`;
+      this.logMessage = `${unit.name} 移動完畢，可攻擊或「結束行動」`;
       this.emitHud();
     }
   }
@@ -667,7 +857,6 @@ export class TacticsEngine {
     attacker.animOffsetX = 0;
     attacker.animOffsetY = 0;
     attacker.acted = true;
-    attacker.moved = true;
 
     if (target.hp <= 0) {
       this.spawnBurst(tPos.x, tPos.y - 18, '#fff2c2', 24);
@@ -681,13 +870,23 @@ export class TacticsEngine {
       this.logMessage = `${attacker.name} 對 ${target.name} 造成 ${forecast.amount} 傷害${tag}`;
     }
 
-    await this.sleep(200);
+    await this.sleep(220);
     this.isAnimating = false;
     this.checkVictoryOrDefeat();
-    if (attacker.faction === 'player' && this.phase === 'player') {
-      this.clearSelection();
+    if (this.phase === 'victory' || this.phase === 'defeat') {
+      this.emitHud();
+      return;
     }
-    this.emitHud();
+
+    // In WT mode, attacking ends the unit's turn after a brief beat (player can still Undo before pressing End? Wait — to keep undo super friendly, let player press 結束行動 OR keep undo stack active!)
+    if (attacker.faction === 'player') {
+      this.reachable.clear();
+      this.attackTargets.clear();
+      this.healTargets.clear();
+      this.actionMode = 'idle';
+      this.logMessage += ' · 可按「還原」或「結束行動」';
+      this.emitHud();
+    }
   }
 
   private async executeHeal(healer: Unit, target: Unit): Promise<void> {
@@ -701,11 +900,13 @@ export class TacticsEngine {
     this.spawnBurst(tPos.x, tPos.y - 18, '#66e6a1', 16);
     this.spawnFloatingText(tPos.x, tPos.y - 52, `+${amount} HP`, '#7cf5b5', 1.1);
     healer.acted = true;
-    healer.moved = true;
-    this.logMessage = `${healer.name} 修復了 ${target.name} (+${amount} HP)`;
+    this.logMessage = `${healer.name} 修復了 ${target.name} (+${amount} HP) · 可按「結束行動」`;
     await this.sleep(260);
     this.isAnimating = false;
-    this.clearSelection();
+    this.reachable.clear();
+    this.attackTargets.clear();
+    this.healTargets.clear();
+    this.actionMode = 'idle';
     this.emitHud();
   }
 
@@ -743,22 +944,21 @@ export class TacticsEngine {
     sound.summon();
     this.spawnBurst(pos.x, pos.y - 22, beamColor, 26);
 
-    const newUnit = createUnit(tpl, q, r, commander.faction === 'player' ? 1 : -1);
-    newUnit.acted = true;
-    newUnit.moved = true;
+    const initWt = Math.round(tpl.baseWt * 0.78);
+    const newUnit = createUnit(tpl, q, r, commander.faction === 'player' ? 1 : -1, initWt);
     newUnit.spawnScale = 0.05;
     this.units.push(newUnit);
 
     this.spawnFloatingText(
       pos.x,
       pos.y - 60,
-      commander.faction === 'player' ? `躍遷 ${ELEMENTS[tpl.element].label}!` : `異變增援!`,
+      commander.faction === 'player' ? `躍遷 WT ${initWt}` : `增援 WT ${initWt}`,
       commander.faction === 'player' ? '#9be7ff' : '#ff9f96',
-      1.12,
+      1.05,
     );
 
     this.checkNodeCapture(newUnit);
-    this.logMessage = `${commander.name} 部署了【${tpl.name}】(${ELEMENTS[tpl.element].label})！`;
+    this.logMessage = `${commander.name} 部署了【${tpl.name}】(起始 WT ${initWt})！`;
     await this.sleep(360);
     this.isAnimating = false;
 
@@ -771,7 +971,7 @@ export class TacticsEngine {
         this.reachable = computeReachableTiles(commander, this.tiles, this.units);
         this.computeTargets(commander);
       } else {
-        this.clearSelection();
+        this.actionMode = 'idle';
       }
     }
     this.emitHud();
@@ -808,7 +1008,7 @@ export class TacticsEngine {
     }
   }
 
-  // ===== ENEMY AI =====
+  // ===== SINGLE-UNIT ENEMY AI (WT TIMELINE) =====
 
   private pickEnemySummon(): UnitTemplate | null {
     const affordable = ENEMY_SUMMON_POOL.filter((t) => (t.summonCost ?? 99) <= this.enemyMp);
@@ -839,19 +1039,13 @@ export class TacticsEngine {
     return best[0] ?? affordable[0];
   }
 
-  private async runEnemyTurn(): Promise<void> {
-    await this.sleep(580);
-    let enemyNodes = 0;
-    for (const t of this.tiles.values()) {
-      if (t.terrain === 'shrine' && t.nodeOwner === 'enemy') enemyNodes++;
-    }
-    if (this.turn > 1) {
-      this.enemyMp += 10 + enemyNodes * 8;
-    }
+  private async runSingleEnemyTurn(enemy: Unit): Promise<void> {
+    await this.sleep(420);
+    let didSummon = false;
 
-    const boss = this.getEnemyCommander();
-    if (boss && this.countUnits('enemy') < MAX_UNITS_PER_SIDE) {
-      const openTiles = this.getOpenSummonTiles(boss);
+    // Enemy Commander deploys a counter-element guardian on its turn when under cap & affordable
+    if (enemy.isCommander && this.countUnits('enemy') < MAX_UNITS_PER_SIDE) {
+      const openTiles = this.getOpenSummonTiles(enemy);
       const summonTpl = this.pickEnemySummon();
       if (openTiles.length > 0 && summonTpl) {
         openTiles.sort((a, b) => {
@@ -860,17 +1054,17 @@ export class TacticsEngine {
           return hexDistance({ q: aq, r: ar }, { q: 0, r: 0 }) - hexDistance({ q: bq, r: br }, { q: 0, r: 0 });
         });
         const [sq, sr] = openTiles[0].split(',').map(Number);
-        await this.executeSummon(boss, summonTpl, sq, sr);
-        await this.sleep(240);
+        await this.executeSummon(enemy, summonTpl, sq, sr);
+        didSummon = true;
+        await this.sleep(220);
       }
     }
 
-    const enemies = this.units.filter((u) => u.faction === 'enemy' && u.hp > 0 && !u.acted);
-    for (const enemy of enemies) {
-      if (this.phase !== 'enemy') break;
-      const players = this.units.filter((u) => u.faction === 'player' && u.hp > 0);
-      if (players.length === 0) break;
+    const players = this.units.filter((u) => u.faction === 'player' && u.hp > 0);
+    let didMove = false;
+    let didAct = false;
 
+    if (players.length > 0 && this.phase === 'enemy') {
       const reach = computeReachableTiles(enemy, this.tiles, this.units);
       let bestScore = -9999;
       let bestMoveKey = coordKey(enemy.q, enemy.r);
@@ -914,48 +1108,20 @@ export class TacticsEngine {
       if (bestMoveKey !== coordKey(enemy.q, enemy.r)) {
         this.reachable = reach;
         await this.executeMove(enemy, bestMoveKey);
+        didMove = true;
         await this.sleep(160);
       }
       if (bestTarget && bestTarget.hp > 0 && this.phase === 'enemy') {
         await this.executeAttack(enemy, bestTarget);
+        didAct = true;
         await this.sleep(220);
       }
     }
 
     if (this.phase === 'enemy') {
-      this.startNextPlayerTurn();
+      enemy.wt = this.calculateRecoveryWt(enemy, didMove, didAct, didSummon);
+      this.advanceToNextActor();
     }
-  }
-
-  private startNextPlayerTurn(): void {
-    this.turn++;
-    this.timeIndex = (this.timeIndex + 1) % TIME_ORDER.length;
-    this.phase = 'player';
-    this.playerSummonedThisTurn = false;
-
-    let playerNodes = 0;
-    for (const t of this.tiles.values()) {
-      if (t.terrain === 'shrine' && t.nodeOwner === 'player') playerNodes++;
-    }
-    const mpGain = 10 + playerNodes * 8;
-    this.mp += mpGain;
-
-    for (const u of this.units) {
-      if (u.hp <= 0) continue;
-      u.acted = false;
-      u.moved = false;
-      const t = this.tiles.get(coordKey(u.q, u.r));
-      if (t?.terrain === 'shrine' && t.nodeOwner === u.faction && u.hp < u.maxHp) {
-        const heal = 8;
-        u.hp = Math.min(u.maxHp, u.hp + heal);
-        const pos = axialToWorld(u.q, u.r, t.height);
-        this.spawnFloatingText(pos.x, pos.y - 48, `+${heal}`, '#66e6a1', 0.85);
-      }
-    }
-
-    sound.turnPlayer();
-    this.logMessage = `第 ${this.turn} 回合（${TIME_META[this.getTimeOfDay()].label}）· 回復 +${mpGain} EN`;
-    this.emitHud();
   }
 
   // ===== PARTICLES & VFX =====
@@ -1231,11 +1397,13 @@ export class TacticsEngine {
     }
 
     const sel = this.getSelectedUnit();
+    const active = this.getActiveUnit();
     const cmd = this.getPlayerCommander();
 
     return {
       phase: this.phase,
       turn: this.turn,
+      worldTime: this.worldTime,
       timeOfDay: this.getTimeOfDay(),
       mp: this.mp,
       enemyMp: this.enemyMp,
@@ -1246,6 +1414,9 @@ export class TacticsEngine {
       enemyUnits: this.countUnits('enemy'),
       maxUnitsPerSide: MAX_UNITS_PER_SIDE,
       selectedUnit: sel ? { ...sel } : null,
+      activeUnitId: active?.uid ?? null,
+      activeUnitName: active?.name ?? null,
+      timeline: this.computeTimelineForecast(8),
       actionMode: this.actionMode,
       hoveredTile: this.hoveredKey ? this.tiles.get(this.hoveredKey) ?? null : null,
       forecast: this.getActiveForecast(),

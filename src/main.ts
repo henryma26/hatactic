@@ -24,6 +24,7 @@ const hudEnemyMp = document.getElementById('hud-enemy-mp')!;
 const hudPlayerUnits = document.getElementById('hud-player-units')!;
 const hudEnemyUnits = document.getElementById('hud-enemy-units')!;
 const hudNodes = document.getElementById('hud-nodes')!;
+const timelineItems = document.getElementById('timeline-items')!;
 
 const btnElements = document.getElementById('btn-elements')!;
 const elementPopover = document.getElementById('element-popover')!;
@@ -68,7 +69,6 @@ const ucSkill = document.getElementById('uc-skill')!;
 const unitActions = document.getElementById('unit-actions')!;
 const btnActAttack = document.getElementById('btn-act-attack') as HTMLButtonElement;
 const btnActHeal = document.getElementById('btn-act-heal') as HTMLButtonElement;
-const btnActSummon = document.getElementById('btn-act-summon') as HTMLButtonElement;
 const btnActWait = document.getElementById('btn-act-wait') as HTMLButtonElement;
 const btnActCancel = document.getElementById('btn-act-cancel') as HTMLButtonElement;
 const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
@@ -127,8 +127,31 @@ function renderHud(s: HudSnapshot): void {
 
   hudTurn.textContent = String(s.turn);
   hudPhase.textContent =
-    s.phase === 'enemy' ? '敵軍回合' : s.phase === 'victory' ? '戰鬥勝利' : s.phase === 'defeat' ? '戰鬥失敗' : '我方回合';
+    s.phase === 'enemy'
+      ? '異變行動'
+      : s.phase === 'victory'
+        ? '開拓成功'
+        : s.phase === 'defeat'
+          ? '任務中斷'
+          : s.activeUnitName
+            ? `行動：${s.activeUnitName.split('・').pop()}`
+            : '我方行動';
   hudPhaseBadge.classList.toggle('enemy-turn', s.phase === 'enemy');
+
+  // Populate WT Action Timeline Bar
+  timelineItems.innerHTML = '';
+  for (const item of s.timeline) {
+    const el = ELEMENTS[item.element];
+    const chip = document.createElement('div');
+    chip.className = 'tl-chip' + (item.faction === 'enemy' ? ' enemy' : '') + (item.isActive ? ' active' : '');
+    const shortName = item.name.includes('・') ? item.name.split('・')[1] : item.name;
+    chip.innerHTML = `
+      <span class="tl-el" style="background:${el.border}">${el.label}</span>
+      <span class="tl-name">${shortName}</span>
+      <span class="tl-wt">${item.isActive ? 'NOW' : `+${item.wt}`}</span>
+    `;
+    timelineItems.appendChild(chip);
+  }
 
   const tMeta = TIME_META[s.timeOfDay];
   hudTimeIcon.textContent = tMeta.icon;
@@ -158,7 +181,7 @@ function renderHud(s: HudSnapshot): void {
       forecastTitle.textContent = '治療預測';
       forecastDmg.textContent = `+${s.forecast.amount}`;
       forecastDmg.classList.add('heal');
-      forecastBadge.textContent = '靈汐回復';
+      forecastBadge.textContent = '星泉修復';
       forecastBadge.classList.remove('weak');
       forecastMeta.textContent = `目標回復後 ${s.forecast.remainingHp} HP`;
     } else {
@@ -194,7 +217,7 @@ function renderHud(s: HudSnapshot): void {
     ucName.textContent = u.name;
     ucFaction.textContent = u.faction === 'player' ? '我方' : '敵軍';
     ucFaction.classList.toggle('enemy', u.faction === 'enemy');
-    ucArchetype.textContent = u.archetype;
+    ucArchetype.textContent = `${u.archetype} · WT ${u.wt} / ${u.baseWt}`;
 
     const pct = Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100));
     ucHpFill.style.width = `${pct}%`;
@@ -225,14 +248,12 @@ function renderHud(s: HudSnapshot): void {
     unitCard.classList.add('hidden');
   }
 
-  if (u && u.faction === 'player' && !u.acted && s.phase === 'player') {
+  const isActivePlayer = Boolean(s.activeUnitId && s.phase === 'player' && s.selectedUnit?.uid === s.activeUnitId);
+  if (isActivePlayer && u && !u.acted) {
     unitActions.classList.remove('hidden');
     btnActAttack.classList.toggle('active', s.actionMode === 'attack');
     btnActHeal.classList.toggle('hidden', !u.canHeal);
     btnActHeal.classList.toggle('active', s.actionMode === 'heal');
-    btnActSummon.classList.toggle('hidden', !u.isCommander);
-    btnActSummon.disabled = !s.canSummonNow;
-    btnActSummon.classList.toggle('active', s.actionMode === 'summon');
   } else {
     unitActions.classList.add('hidden');
   }
@@ -242,7 +263,7 @@ function renderHud(s: HudSnapshot): void {
   btnQuickSummon.disabled = !s.canSummonNow;
   btnEndTurn.disabled = s.phase !== 'player';
 
-  // Populate Summon Modal with crisp pixel portraits + counter pills
+  // Populate Summon Modal with crisp pixel portraits + counter pills + WT speed
   summonList.innerHTML = '';
   for (const tpl of s.summonTemplates) {
     const cost = tpl.summonCost ?? 22;
@@ -270,7 +291,7 @@ function renderHud(s: HudSnapshot): void {
         <span style="color:${el.color}">[${el.label}]</span> ${tpl.name}
         <span class="counter-pill">克${countersEl.label}</span>
       </strong>
-      <span>血 ${tpl.maxHp} · 攻 ${tpl.atk} · 防 ${tpl.def} · 移 ${tpl.move} · 距 ${tpl.rangeMin === tpl.rangeMax ? tpl.rangeMax : `${tpl.rangeMin}-${tpl.rangeMax}`}</span>
+      <span>血 ${tpl.maxHp} · 攻 ${tpl.atk} · 防 ${tpl.def} · 移 ${tpl.move} · WT ${tpl.baseWt}</span>
     `;
 
     left.appendChild(pCanvas);
@@ -314,7 +335,6 @@ btnEndTurn.addEventListener('click', () => engine.endPlayerTurn());
 btnUndo.addEventListener('click', () => engine.undoLastAction());
 btnActAttack.addEventListener('click', () => engine.triggerAttackMode());
 btnActHeal.addEventListener('click', () => engine.triggerHealMode());
-btnActSummon.addEventListener('click', () => summonModal.classList.remove('hidden'));
 btnQuickSummon.addEventListener('click', () => summonModal.classList.remove('hidden'));
 btnCloseSummon.addEventListener('click', () => summonModal.classList.add('hidden'));
 btnActWait.addEventListener('click', () => engine.waitSelectedUnit());

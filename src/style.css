@@ -1060,3 +1060,95 @@ body {
   border-radius: 4px;
   display: block;
 }
+
+/* === WT Action Timeline Bar (Vantage Master Style) === */
+.timeline-bar {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 5px 10px;
+  background: rgba(9, 17, 36, 0.82);
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(8px);
+  overflow-x: auto;
+}
+
+.tl-label {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--teal);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.timeline-items {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: rgba(30, 58, 95, 0.65);
+  border: 1px solid rgba(94, 234, 212, 0.48);
+  color: #e0f2fe;
+  transition: transform 0.12s ease;
+}
+
+.tl-chip.enemy {
+  background: rgba(95, 26, 40, 0.72);
+  border-color: rgba(244, 63, 94, 0.58);
+  color: #ffe4e6;
+}
+
+.tl-chip.active {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.35), rgba(14, 116, 144, 0.55));
+  border: 1.5px solid #fef08a;
+  box-shadow: 0 0 10px rgba(254, 240, 138, 0.38);
+  transform: scale(1.04);
+}
+
+.tl-el {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 900;
+  color: #091124;
+  flex-shrink: 0;
+}
+
+.tl-wt {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  opacity: 0.78;
+}
+
+@media (max-width: 720px) {
+  .timeline-bar {
+    margin-top: 4px;
+    padding: 4px 8px;
+  }
+  .tl-name {
+    display: none;
+  }
+  .tl-chip {
+    padding: 3px 5px;
+  }
+}
