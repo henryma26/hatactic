@@ -1,6 +1,3 @@
-import commanderCastUrl from '../assets/commander_cast_sheet.png';
-import commanderWalkUrl from '../assets/commander_walk_sheet.png';
-import commanderStandeeUrl from '../assets/commander_standee.png';
 import {
   ActionMode,
   CombatForecast,
@@ -10,47 +7,27 @@ import {
   Particle,
   Projectile,
   SummonBeam,
-  TerrainType,
   Tile,
   TimeOfDay,
   Unit,
-  UnitTemplate
+  UnitTemplate,
 } from './types';
+import { Container } from 'pixi.js';
 import { ELEMENTS, getElementRelation, TERRAIN_META, TIME_META, TIME_ORDER } from './elements';
 import {
   axialToWorld,
   computeReachableTiles,
   coordKey,
   getHexVertices,
-  HEIGHT_STEP,
   HEX_DIRS,
-  HEX_RADIUS_X,
-  HEX_RADIUS_Y,
   hexDistance,
   pointInPolygon,
-  reconstructPath
+  reconstructPath,
 } from './hex';
-import { getUnitSprite } from './sprites';
 import { buildStage1, createUnit, ENEMY_SUMMON_POOL, MAX_UNITS_PER_SIDE, SUMMON_POOL } from './stage1';
 import { sound } from './audio';
-
-interface AmbientMote {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  phase: number;
-  color: string;
-}
-
-interface StarPoint {
-  x: number; // 0..1 normalized
-  y: number; // 0..1 normalized
-  size: number;
-  phase: number;
-  tint: string;
-}
+import { SpaceTacticsRenderer } from './pixiRenderer';
+import { toTokenElement } from './themeTokens';
 
 interface UndoSnapshot {
   units: Unit[];
@@ -62,27 +39,17 @@ interface UndoSnapshot {
   logMessage: string;
 }
 
-// Dreamy Sci-Fi Astral Planet Palette (luminous teal moss, star-alloy decks, plasma rivers)
-const TERRAIN_PALETTE: Record<TerrainType, { top: string; topHi: string; left: string; right: string }> = {
-  grass: { top: '#24585c', topHi: '#2f6d72', left: '#1a3842', right: '#132830' },
-  forest: { top: '#1a454d', topHi: '#245963', left: '#152f38', right: '#0f2229' },
-  bridge: { top: '#4e677a', topHi: '#628096', left: '#344757', right: '#253340' },
-  stone: { top: '#3f5163', topHi: '#4e647a', left: '#2b3745', right: '#1f2833' },
-  shrine: { top: '#264d5e', topHi: '#336378', left: '#1c3745', right: '#142730' },
-  water: { top: '#156282', topHi: '#1f7ba0', left: '#0e4159', right: '#0a2f42' },
-  cliff: { top: '#2f3d52', topHi: '#3c4d66', left: '#212b3b', right: '#171f2b' }
-};
-
 export class TacticsEngine {
   private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
   private onHudUpdate: (snap: HudSnapshot) => void;
+  private renderer: SpaceTacticsRenderer;
+  private rendererReady = false;
+  private spineViews = new Map<string, Container>();
 
   private tiles = new Map<string, Tile>();
   private sortedTiles: Tile[] = [];
   private units: Unit[] = [];
   private undoStack: UndoSnapshot[] = [];
-  private stars: StarPoint[] = [];
 
   private phase: GamePhase = 'title';
   private turn = 1;
@@ -91,7 +58,7 @@ export class TacticsEngine {
   private enemyMp = 60;
   private playerSummonedThisTurn = false;
   private kills = 0;
-  private logMessage = '點擊我方指揮官「陸離」，開始召喚五行英雄！';
+  private logMessage = '開拓目標：淨化「骸曜」· 點擊「躍遷部署」召喚先遣英雄！';
 
   private selectedUnitId: string | null = null;
   private actionMode: ActionMode = 'idle';
@@ -107,18 +74,9 @@ export class TacticsEngine {
   // Camera
   private camX = 0;
   private camY = 12;
-  private zoom = 1.1;
+  private zoom = 1.05;
   private viewW = 1280;
   private viewH = 720;
-  private dpr = 1;
-  private commanderStandeeImg: HTMLImageElement;
-  private commanderStandeeLoaded = false;
-  private commanderWalkImg: HTMLImageElement;
-  private commanderWalkLoaded = false;
-  private commanderCastImg: HTMLImageElement;
-  private commanderCastLoaded = false;
-  private commanderCastTimer = -1;
-  private commanderCastDuration = 0.62;
 
   // Pointer drag state
   private dragging = false;
@@ -131,60 +89,37 @@ export class TacticsEngine {
   private floatingTexts: FloatingText[] = [];
   private projectiles: Projectile[] = [];
   private summonBeams: SummonBeam[] = [];
-  private motes: AmbientMote[] = [];
   private shakeTimer = 0;
   private shakeStrength = 0;
+  private commanderCastTimer = -1;
+  private commanderCastDuration = 0.62;
   private clock = 0;
   private rafId = 0;
   private lastFrameTime = 0;
 
   constructor(canvas: HTMLCanvasElement, onHudUpdate: (snap: HudSnapshot) => void) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
     this.onHudUpdate = onHudUpdate;
+    this.renderer = new SpaceTacticsRenderer();
 
-    this.commanderStandeeImg = new Image();
-    this.commanderStandeeImg.onload = () => { this.commanderStandeeLoaded = true; };
-    this.commanderStandeeImg.src = commanderStandeeUrl;
-    this.commanderWalkImg = new Image();
-    this.commanderWalkImg.onload = () => { this.commanderWalkLoaded = true; };
-    this.commanderWalkImg.src = commanderWalkUrl;
-    this.commanderCastImg = new Image();
-    this.commanderCastImg.onload = () => { this.commanderCastLoaded = true; };
-    this.commanderCastImg.src = commanderCastUrl;
-    this.initAmbientMotes();
-    this.resize();
+    this.measureView();
     this.loadStage();
     this.bindEvents();
-
-    this.lastFrameTime = performance.now();
-    this.loop(this.lastFrameTime);
+    void this.initPixi();
     this.emitHud();
   }
 
-  private initAmbientMotes(): void {
-    this.motes = [];
-    for (let i = 0; i < 42; i++) {
-      this.motes.push({
-        x: (Math.random() - 0.5) * 920,
-        y: (Math.random() - 0.5) * 520,
-        vx: (Math.random() - 0.5) * 14,
-        vy: -7 - Math.random() * 11,
-        size: Math.random() > 0.65 ? 3 : 2,
-        phase: Math.random() * Math.PI * 2,
-        color: Math.random() > 0.45 ? '#7ef9ff' : Math.random() > 0.5 ? '#ffe89c' : '#a7f3d0'
-      });
-    }
-    this.stars = [];
-    for (let i = 0; i < 95; i++) {
-      this.stars.push({
-        x: Math.random(),
-        y: Math.random() * 0.78,
-        size: Math.random() > 0.8 ? 2 : 1,
-        phase: Math.random() * Math.PI * 2,
-        tint: Math.random() > 0.6 ? '#bff6ff' : Math.random() > 0.5 ? '#fff3cf' : '#e2e8f0'
-      });
-    }
+  private async initPixi(): Promise<void> {
+    await this.renderer.init(this.canvas, this.viewW, this.viewH);
+    this.rendererReady = true;
+    this.lastFrameTime = performance.now();
+    this.loop(this.lastFrameTime);
+  }
+
+  private measureView(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    this.viewW = Math.max(320, rect.width || window.innerWidth);
+    this.viewH = Math.max(240, rect.height || window.innerHeight);
   }
 
   public loadStage(): void {
@@ -224,7 +159,6 @@ export class TacticsEngine {
   public startGame(): void {
     sound.turnPlayer();
     this.phase = 'player';
-    // Auto-select player Commander on Turn 1 for immediate intuitive flow
     const cmd = this.getPlayerCommander();
     if (cmd) {
       this.selectedUnitId = cmd.uid;
@@ -250,13 +184,30 @@ export class TacticsEngine {
   }
 
   public adjustZoom(delta: number): void {
-    this.zoom = Math.max(0.6, Math.min(2.0, this.zoom + delta));
+    this.zoom = Math.max(0.46, Math.min(2.0, this.zoom + delta));
   }
 
   public toggleMute(): boolean {
     sound.muted = !sound.muted;
     this.emitHud();
     return sound.muted;
+  }
+
+  /** External hook to attach a loaded Spine 4.2 Container to a unit */
+  public attachSpineView(unitId: string, spineView: Container): void {
+    this.spineViews.set(unitId, spineView);
+  }
+
+  /** External hook for Spine event_vfx_spawn to trigger glowing PixiJS beam */
+  public triggerCommandBeam(fromUnitId: string, toUnitId?: string): void {
+    if (!this.rendererReady) return;
+    const from = this.units.find((u) => u.uid === fromUnitId);
+    if (!from) return;
+    const to = toUnitId ? this.units.find((u) => u.uid === toUnitId) : this.getEnemyCommander();
+    if (!to) return;
+    const fElev = this.tiles.get(coordKey(from.q, from.r))?.height ?? 1;
+    const tElev = this.tiles.get(coordKey(to.q, to.r))?.height ?? 1;
+    this.renderer.playCommandBeam(from.q, from.r, fElev, to.q, to.r, tElev, toTokenElement(from.element));
   }
 
   private getTimeOfDay(): TimeOfDay {
@@ -338,7 +289,7 @@ export class TacticsEngine {
     if ((tpl.summonCost ?? 99) > this.mp) return;
     const open = this.getOpenSummonTiles(cmd);
     if (open.length === 0) {
-      this.logMessage = '指揮官周圍沒有空地可以召喚';
+      this.logMessage = '指揮官周圍沒有空地可以部署';
       this.emitHud();
       return;
     }
@@ -350,16 +301,14 @@ export class TacticsEngine {
     this.attackTargets.clear();
     this.healTargets.clear();
     sound.select();
-    this.logMessage = `點擊指揮官周圍發光格召喚【${tpl.name}】`;
+    this.logMessage = `點擊指揮官周圍發光格部署【${tpl.name}】`;
     this.emitHud();
   }
 
   private pushUndoSnapshot(): void {
     const nodeOwners: Array<[string, 'player' | 'enemy' | null]> = [];
     for (const [k, t] of this.tiles.entries()) {
-      if (t.terrain === 'shrine') {
-        nodeOwners.push([k, t.nodeOwner ?? null]);
-      }
+      if (t.terrain === 'shrine') nodeOwners.push([k, t.nodeOwner ?? null]);
     }
     this.undoStack.push({
       units: this.units.map((u) => ({
@@ -369,14 +318,14 @@ export class TacticsEngine {
         animOffsetX: 0,
         animOffsetY: 0,
         hitFlash: 0,
-        spawnScale: 1
+        spawnScale: 1,
       })),
       nodeOwners,
       mp: this.mp,
       enemyMp: this.enemyMp,
       playerSummonedThisTurn: this.playerSummonedThisTurn,
       kills: this.kills,
-      logMessage: this.logMessage
+      logMessage: this.logMessage,
     });
     if (this.undoStack.length > 24) this.undoStack.shift();
   }
@@ -464,7 +413,6 @@ export class TacticsEngine {
     const heightDiff = (aTile?.height ?? 1) - (tTile?.height ?? 1);
     const heightBonus = heightDiff > 0 ? 0.15 : heightDiff < 0 ? -0.08 : 0;
     const terrainDef = tTile ? TERRAIN_META[tTile.terrain].defBonus : 0;
-
     const raw = attacker.atk - target.def * (0.58 + terrainDef * 0.5);
     const dmg = Math.max(6, Math.round(raw * multiplier * (1 + heightBonus)));
 
@@ -476,7 +424,7 @@ export class TacticsEngine {
       multiplier,
       relation,
       heightBonus,
-      remainingHp: Math.max(0, target.hp - dmg)
+      remainingHp: Math.max(0, target.hp - dmg),
     };
   }
 
@@ -490,7 +438,7 @@ export class TacticsEngine {
       multiplier: 1,
       relation: 'neutral',
       heightBonus: 0,
-      remainingHp: Math.min(target.maxHp, target.hp + amount)
+      remainingHp: Math.min(target.maxHp, target.hp + amount),
     };
   }
 
@@ -523,19 +471,14 @@ export class TacticsEngine {
     const clickedUnit = this.getUnitAt(q, r);
     const sel = this.getSelectedUnit();
 
-    // Summon placement
     if (sel && this.actionMode === 'summon' && this.pendingSummonTemplate && this.summonTiles.has(key)) {
       void this.executeSummon(sel, this.pendingSummonTemplate, q, r);
       return;
     }
-
-    // Heal target
     if (sel && this.actionMode === 'heal' && clickedUnit && this.healTargets.has(key)) {
       void this.executeHeal(sel, clickedUnit);
       return;
     }
-
-    // Attack target
     if (
       sel &&
       sel.faction === 'player' &&
@@ -547,8 +490,6 @@ export class TacticsEngine {
       void this.executeAttack(sel, clickedUnit);
       return;
     }
-
-    // Move selected unit
     if (
       sel &&
       sel.faction === 'player' &&
@@ -561,7 +502,6 @@ export class TacticsEngine {
       return;
     }
 
-    // Select a unit
     if (clickedUnit) {
       this.selectedUnitId = clickedUnit.uid;
       this.summonTiles.clear();
@@ -570,7 +510,7 @@ export class TacticsEngine {
         this.actionMode = clickedUnit.moved ? 'attack' : 'move';
         this.reachable = clickedUnit.moved ? new Map() : computeReachableTiles(clickedUnit, this.tiles, this.units);
         this.computeTargets(clickedUnit);
-        this.logMessage = `已選取【${clickedUnit.name}】(${ELEMENTS[clickedUnit.element].label})${clickedUnit.isCommander && !this.playerSummonedThisTurn ? ' · 可召喚 1 名英雄' : ''}`;
+        this.logMessage = `已選取【${clickedUnit.name}】(${ELEMENTS[clickedUnit.element].label})${clickedUnit.isCommander && !this.playerSummonedThisTurn ? ' · 可躍遷部署 1 名英雄' : ''}`;
       } else {
         this.actionMode = 'idle';
         this.reachable.clear();
@@ -583,7 +523,6 @@ export class TacticsEngine {
       return;
     }
 
-    // Empty ground click clears selection
     if (this.selectedUnitId) {
       this.clearSelection();
       sound.cancel();
@@ -614,11 +553,14 @@ export class TacticsEngine {
       else if (p1.x < p0.x - 1) unit.facing = -1;
 
       sound.step();
-      const steps = 10;
+      const steps = 11;
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
         unit.visX = p0.x + (p1.x - p0.x) * t;
-        unit.visY = p0.y + (p1.y - p0.y) * t - (unit.spriteKey === 'player_commander' ? Math.abs(Math.sin(t * Math.PI * 2)) * 2.5 : Math.sin(t * Math.PI) * 14);
+        unit.visY =
+          p0.y +
+          (p1.y - p0.y) * t -
+          (unit.spriteKey === 'player_commander' ? Math.abs(Math.sin(t * Math.PI * 2)) * 2.5 : Math.sin(t * Math.PI) * 14);
         await this.sleep(16);
       }
     }
@@ -637,7 +579,7 @@ export class TacticsEngine {
       this.reachable.clear();
       this.computeTargets(unit);
       this.actionMode = this.attackTargets.size > 0 ? 'attack' : 'idle';
-      this.logMessage = `${unit.name} 移動完畢${unit.isCommander && !this.playerSummonedThisTurn ? '，可召喚援軍或待機' : ''}`;
+      this.logMessage = `${unit.name} 移動完畢${unit.isCommander && !this.playerSummonedThisTurn ? '，可躍遷部署或待機' : ''}`;
       this.emitHud();
     }
   }
@@ -648,18 +590,26 @@ export class TacticsEngine {
     const aTile = this.tiles.get(coordKey(attacker.q, attacker.r));
     const tTile = this.tiles.get(coordKey(target.q, target.r));
     const aPos = axialToWorld(attacker.q, attacker.r, aTile?.height ?? 1);
+    const tPos = axialToWorld(target.q, target.r, tTile?.height ?? 1);
+    attacker.facing = tPos.x >= aPos.x ? 1 : -1;
+
     if (attacker.spriteKey === 'player_commander') {
       this.commanderCastDuration = 0.56;
       this.commanderCastTimer = 0;
     }
-    const tPos = axialToWorld(target.q, target.r, tTile?.height ?? 1);
-    attacker.facing = tPos.x >= aPos.x ? 1 : -1;
 
     const forecast = this.calculateCombat(attacker, target);
     const dist = hexDistance(attacker, target);
     const elColor = ELEMENTS[attacker.element].particle;
 
     if (dist > 1) {
+      if (this.rendererReady && attacker.isCommander) {
+        this.renderer.playCommandBeam(
+          attacker.q, attacker.r, aTile?.height ?? 1,
+          target.q, target.r, tTile?.height ?? 1,
+          toTokenElement(attacker.element),
+        );
+      }
       this.projectiles.push({
         x: aPos.x,
         y: aPos.y - 30,
@@ -670,7 +620,7 @@ export class TacticsEngine {
         t: 0,
         duration: 0.24,
         color: elColor,
-        element: attacker.element
+        element: attacker.element,
       });
       await this.sleep(240);
     } else {
@@ -696,7 +646,7 @@ export class TacticsEngine {
       tPos.y - 54,
       `-${forecast.amount}${tag}`,
       forecast.relation === 'counter' ? '#ffd166' : '#ff8a73',
-      forecast.relation === 'counter' ? 1.25 : 1.0
+      forecast.relation === 'counter' ? 1.25 : 1.0,
     );
 
     if (dist <= 1) {
@@ -716,9 +666,9 @@ export class TacticsEngine {
       if (target.faction === 'enemy') {
         this.kills++;
         this.mp += 10;
-        this.spawnFloatingText(tPos.x, tPos.y - 76, '+10 星能', '#7cc4fa', 0.92);
+        this.spawnFloatingText(tPos.x, tPos.y - 76, '+10 EN', '#7cc4fa', 0.92);
       }
-      this.logMessage = `${attacker.name} 擊敗了 ${target.name}！`;
+      this.logMessage = `${attacker.name} 淨化了 ${target.name}！`;
     } else {
       this.logMessage = `${attacker.name} 對 ${target.name} 造成 ${forecast.amount} 傷害${tag}`;
     }
@@ -744,7 +694,7 @@ export class TacticsEngine {
     this.spawnFloatingText(tPos.x, tPos.y - 52, `+${amount} HP`, '#7cf5b5', 1.1);
     healer.acted = true;
     healer.moved = true;
-    this.logMessage = `${healer.name} 治癒了 ${target.name} (+${amount} HP)`;
+    this.logMessage = `${healer.name} 修復了 ${target.name} (+${amount} HP)`;
     await this.sleep(260);
     this.isAnimating = false;
     this.clearSelection();
@@ -770,18 +720,23 @@ export class TacticsEngine {
     }
     const beamColor = ELEMENTS[tpl.element].border;
 
+    if (this.rendererReady) {
+      const cElev = this.tiles.get(coordKey(commander.q, commander.r))?.height ?? 1;
+      this.renderer.playCommandBeam(commander.q, commander.r, cElev, q, r, tTile?.height ?? 1, toTokenElement(tpl.element));
+    }
+
     this.summonBeams.push({
       x: pos.x,
       y: pos.y,
       color: commander.faction === 'player' ? beamColor : '#ff5e57',
       life: 0.55,
-      maxLife: 0.55
+      maxLife: 0.55,
     });
     sound.summon();
     this.spawnBurst(pos.x, pos.y - 22, beamColor, 26);
 
     const newUnit = createUnit(tpl, q, r, commander.faction === 'player' ? 1 : -1);
-    newUnit.acted = true; // summoning sickness: cannot act on the turn summoned
+    newUnit.acted = true;
     newUnit.moved = true;
     newUnit.spawnScale = 0.05;
     this.units.push(newUnit);
@@ -789,20 +744,19 @@ export class TacticsEngine {
     this.spawnFloatingText(
       pos.x,
       pos.y - 60,
-      commander.faction === 'player' ? `召喚 ${ELEMENTS[tpl.element].label}!` : `敵軍召喚!`,
+      commander.faction === 'player' ? `躍遷 ${ELEMENTS[tpl.element].label}!` : `異變增援!`,
       commander.faction === 'player' ? '#9be7ff' : '#ff9f96',
-      1.12
+      1.12,
     );
 
     this.checkNodeCapture(newUnit);
-    this.logMessage = `${commander.name} 召喚了【${tpl.name}】(${ELEMENTS[tpl.element].label})！`;
+    this.logMessage = `${commander.name} 部署了【${tpl.name}】(${ELEMENTS[tpl.element].label})！`;
     await this.sleep(360);
     this.isAnimating = false;
 
     if (commander.faction === 'player') {
       this.summonTiles.clear();
       this.pendingSummonTemplate = null;
-      // Let Commander still move/act after summoning if they haven't moved yet!
       if (!commander.moved) {
         this.selectedUnitId = commander.uid;
         this.actionMode = 'move';
@@ -826,16 +780,15 @@ export class TacticsEngine {
     this.spawnFloatingText(
       pos.x,
       pos.y - 52,
-      unit.faction === 'player' ? '佔領靈脈！' : '靈脈失守',
+      unit.faction === 'player' ? '喚醒節點！' : '節點受蝕',
       unit.faction === 'player' ? '#82f5e7' : '#ff9482',
-      1.08
+      1.08,
     );
   }
 
   private checkVictoryOrDefeat(): void {
     const bossAlive = Boolean(this.getEnemyCommander());
     const commanderAlive = Boolean(this.getPlayerCommander());
-
     if (!bossAlive) {
       this.phase = 'victory';
       sound.victory();
@@ -847,14 +800,13 @@ export class TacticsEngine {
     }
   }
 
-  // ===== ENEMY AI (WITH COUNTER-ELEMENT SUMMONING!) =====
+  // ===== ENEMY AI =====
 
   private pickEnemySummon(): UnitTemplate | null {
     const affordable = ENEMY_SUMMON_POOL.filter((t) => (t.summonCost ?? 99) <= this.enemyMp);
     if (affordable.length === 0) return null;
 
     const playerUnits = this.units.filter((u) => u.faction === 'player' && u.hp > 0);
-    // Score each candidate based on countering player units on the board
     let best: UnitTemplate[] = [];
     let bestScore = -999;
 
@@ -865,7 +817,6 @@ export class TacticsEngine {
         if (rel.relation === 'counter') score += 28;
         else if (rel.relation === 'weak') score -= 12;
       }
-      // Small diversity bonus so enemy doesn't spam only 1 unit type
       const alreadyCount = this.units.filter((u) => u.faction === 'enemy' && u.hp > 0 && u.id === cand.id).length;
       score -= alreadyCount * 14;
       score += Math.random() * 8;
@@ -882,8 +833,6 @@ export class TacticsEngine {
 
   private async runEnemyTurn(): Promise<void> {
     await this.sleep(580);
-
-    // 1. Enemy MP regeneration
     let enemyNodes = 0;
     for (const t of this.tiles.values()) {
       if (t.terrain === 'shrine' && t.nodeOwner === 'enemy') enemyNodes++;
@@ -892,13 +841,11 @@ export class TacticsEngine {
       this.enemyMp += 10 + enemyNodes * 8;
     }
 
-    // 2. Enemy Commander summons a counter-element unit if under cap & enough MP
     const boss = this.getEnemyCommander();
     if (boss && this.countUnits('enemy') < MAX_UNITS_PER_SIDE) {
       const openTiles = this.getOpenSummonTiles(boss);
       const summonTpl = this.pickEnemySummon();
       if (openTiles.length > 0 && summonTpl) {
-        // Prefer summoning closer to the center bridge / Spirit Node
         openTiles.sort((a, b) => {
           const [aq, ar] = a.split(',').map(Number);
           const [bq, br] = b.split(',').map(Number);
@@ -910,7 +857,6 @@ export class TacticsEngine {
       }
     }
 
-    // 3. Act with all ready enemy units (newly summoned ones have acted = true)
     const enemies = this.units.filter((u) => u.faction === 'enemy' && u.hp > 0 && !u.acted);
     for (const enemy of enemies) {
       if (this.phase !== 'enemy') break;
@@ -948,10 +894,7 @@ export class TacticsEngine {
           const closestDist = Math.min(...players.map((p) => hexDistance({ q: mq, r: mr }, p)));
           let score = -closestDist * 10;
           if (mTile?.terrain === 'shrine' && mTile.nodeOwner !== 'enemy') score += 32;
-          if (enemy.isCommander && this.turn <= 3) {
-            // Keep Enemy Commander safely near the northern bastion early on
-            score -= Math.abs(mr - -3) * 18;
-          }
+          if (enemy.isCommander && this.turn <= 3) score -= Math.abs(mr - -3) * 18;
           if (score > bestScore) {
             bestScore = score;
             bestMoveKey = key;
@@ -965,7 +908,6 @@ export class TacticsEngine {
         await this.executeMove(enemy, bestMoveKey);
         await this.sleep(160);
       }
-
       if (bestTarget && bestTarget.hp > 0 && this.phase === 'enemy') {
         await this.executeAttack(enemy, bestTarget);
         await this.sleep(220);
@@ -985,9 +927,7 @@ export class TacticsEngine {
 
     let playerNodes = 0;
     for (const t of this.tiles.values()) {
-      if (t.terrain === 'shrine' && t.nodeOwner === 'player') {
-        playerNodes++;
-      }
+      if (t.terrain === 'shrine' && t.nodeOwner === 'player') playerNodes++;
     }
     const mpGain = 10 + playerNodes * 8;
     this.mp += mpGain;
@@ -1006,7 +946,7 @@ export class TacticsEngine {
     }
 
     sound.turnPlayer();
-    this.logMessage = `第 ${this.turn} 回合（${TIME_META[this.getTimeOfDay()].label}）· 回復 +${mpGain} 星能`;
+    this.logMessage = `第 ${this.turn} 回合（${TIME_META[this.getTimeOfDay()].label}）· 回復 +${mpGain} EN`;
     this.emitHud();
   }
 
@@ -1025,7 +965,7 @@ export class TacticsEngine {
         color,
         life: 0.35 + Math.random() * 0.38,
         maxLife: 0.72,
-        gravity: 190
+        gravity: 190,
       });
     }
   }
@@ -1039,19 +979,17 @@ export class TacticsEngine {
       color,
       life: 1.05,
       maxLife: 1.05,
-      scale
+      scale,
     });
   }
 
   // ===== INPUT & RESIZE =====
 
   private resize = (): void => {
-    const rect = this.canvas.getBoundingClientRect();
-    this.viewW = Math.max(320, rect.width);
-    this.viewH = Math.max(240, rect.height);
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.canvas.width = Math.round(this.viewW * this.dpr);
-    this.canvas.height = Math.round(this.viewH * this.dpr);
+    this.measureView();
+    if (this.rendererReady) {
+      this.renderer.resize(this.viewW, this.viewH);
+    }
   };
 
   private screenToWorld(clientX: number, clientY: number): { x: number; y: number } {
@@ -1060,7 +998,7 @@ export class TacticsEngine {
     const sy = clientY - rect.top;
     return {
       x: (sx - this.viewW / 2) / this.zoom - this.camX,
-      y: (sy - this.viewH / 2) / this.zoom - this.camY
+      y: (sy - this.viewH / 2) / this.zoom - this.camY,
     };
   }
 
@@ -1142,6 +1080,7 @@ export class TacticsEngine {
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('wheel', this.onWheel);
+    this.renderer.destroy();
   }
 
   // ===== MAIN LOOP =====
@@ -1152,7 +1091,36 @@ export class TacticsEngine {
     this.clock += dt;
 
     this.update(dt);
-    this.render();
+    if (this.rendererReady) {
+      const sx = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeStrength * 2 : 0;
+      const sy = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeStrength * 2 : 0;
+      this.renderer.render({
+        sortedTiles: this.sortedTiles,
+        units: this.units,
+        selectedUnit: this.getSelectedUnit(),
+        hoveredKey: this.hoveredKey,
+        timeOfDay: this.getTimeOfDay(),
+        clock: this.clock,
+        camX: this.camX,
+        camY: this.camY,
+        zoom: this.zoom,
+        shakeX: sx,
+        shakeY: sy,
+        actionMode: this.actionMode,
+        reachable: new Set(this.reachable.keys()),
+        attackTargets: this.attackTargets,
+        healTargets: this.healTargets,
+        summonTiles: this.summonTiles,
+        particles: this.particles,
+        floatingTexts: this.floatingTexts,
+        projectiles: this.projectiles,
+        summonBeams: this.summonBeams,
+        commanderCastTimer: this.commanderCastTimer,
+        commanderCastDuration: this.commanderCastDuration,
+        spineViews: this.spineViews,
+        showPlayerOverlays: this.phase === 'player',
+      });
+    }
     this.rafId = requestAnimationFrame(this.loop);
   };
 
@@ -1217,613 +1185,8 @@ export class TacticsEngine {
           color: pr.color,
           life: 0.22,
           maxLife: 0.22,
-          gravity: 0
+          gravity: 0,
         });
-      }
-    }
-
-    for (const m of this.motes) {
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      if (m.y < -280) {
-        m.y = 280;
-        m.x = (Math.random() - 0.5) * 900;
-      }
-      if (m.x > 460) m.x = -460;
-      if (m.x < -460) m.x = 460;
-    }
-  }
-
-  // ===== RENDERING =====
-
-  private render(): void {
-    const ctx = this.ctx;
-    const tMeta = TIME_META[this.getTimeOfDay()];
-
-    ctx.save();
-    ctx.scale(this.dpr, this.dpr);
-
-    const grad = ctx.createLinearGradient(0, 0, 0, this.viewH);
-    grad.addColorStop(0, tMeta.skyTop);
-    grad.addColorStop(1, tMeta.skyBottom);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.viewW, this.viewH);
-
-    this.drawClouds(ctx);
-
-    const sx = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeStrength * 2 : 0;
-    const sy = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeStrength * 2 : 0;
-
-    ctx.translate(this.viewW / 2 + sx, this.viewH / 2 + sy);
-    ctx.scale(this.zoom, this.zoom);
-    ctx.translate(this.camX, this.camY);
-
-    // Floating island deep shadow silhouette
-    ctx.fillStyle = 'rgba(5, 10, 16, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(0, 148, 332, 82, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const unitByKey = new Map<string, Unit>();
-    for (const u of this.units) {
-      if (u.hp > 0 && u.visX === undefined) {
-        unitByKey.set(coordKey(u.q, u.r), u);
-      }
-    }
-
-    for (const tile of this.sortedTiles) {
-      const key = coordKey(tile.q, tile.r);
-      this.drawHexTile(ctx, tile, key);
-      if (tile.prop) this.drawProp(ctx, tile);
-      const u = unitByKey.get(key);
-      if (u) this.drawUnit(ctx, u);
-    }
-
-    for (const u of this.units) {
-      if (u.hp > 0 && u.visX !== undefined) {
-        this.drawUnit(ctx, u);
-      }
-    }
-
-    // Summon Beams (dramatic vertical magic pillar)
-    for (const beam of this.summonBeams) {
-      const alpha = Math.max(0, beam.life / beam.maxLife);
-      const w = 18 + (1 - alpha) * 28;
-      ctx.save();
-      ctx.globalAlpha = alpha * 0.72;
-      const bGrad = ctx.createLinearGradient(beam.x, beam.y - 220, beam.x, beam.y + 8);
-      bGrad.addColorStop(0, 'transparent');
-      bGrad.addColorStop(0.55, beam.color);
-      bGrad.addColorStop(1, '#ffffff');
-      ctx.fillStyle = bGrad;
-      ctx.fillRect(beam.x - w / 2, beam.y - 220, w, 224);
-      ctx.strokeStyle = beam.color;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(beam.x, beam.y + 2, 18 + (1 - alpha) * 24, 9 + (1 - alpha) * 12, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const pr of this.projectiles) {
-      ctx.fillStyle = pr.color;
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const p of this.particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), p.size, p.size);
-    }
-    ctx.globalAlpha = 1;
-
-    for (const m of this.motes) {
-      const pulse = 0.4 + 0.6 * Math.sin(this.clock * 2.4 + m.phase);
-      ctx.globalAlpha = pulse * Math.max(0.18, tMeta.fireflyAlpha);
-      ctx.fillStyle = m.color;
-      ctx.fillRect(Math.round(m.x), Math.round(m.y), m.size, m.size);
-    }
-    ctx.globalAlpha = 1;
-
-    ctx.textAlign = 'center';
-    for (const ft of this.floatingTexts) {
-      ctx.globalAlpha = Math.max(0, Math.min(1, (ft.life / ft.maxLife) * 1.3));
-      const size = Math.round(14 * ft.scale);
-      ctx.font = `900 ${size}px "Silkscreen", "Noto Sans TC", sans-serif`;
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = '#0c1118';
-      ctx.strokeText(ft.text, ft.x, ft.y);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
-    }
-    ctx.globalAlpha = 1;
-
-    ctx.restore();
-
-    ctx.save();
-    ctx.scale(this.dpr, this.dpr);
-    ctx.fillStyle = tMeta.tint;
-    ctx.fillRect(0, 0, this.viewW, this.viewH);
-    ctx.restore();
-  }
-
-  private drawClouds(ctx: CanvasRenderingContext2D): void {
-    ctx.save();
-    // Twinkling starfield
-    for (const st of this.stars) {
-      const twinkle = 0.35 + 0.65 * Math.sin(this.clock * 2.1 + st.phase);
-      ctx.globalAlpha = twinkle * 0.85;
-      ctx.fillStyle = st.tint;
-      ctx.fillRect(Math.round(st.x * this.viewW), Math.round(st.y * this.viewH), st.size, st.size);
-    }
-
-    // Soft dreamy aurora / nebula ribbons
-    ctx.globalAlpha = 0.14;
-    const auroraGrad = ctx.createLinearGradient(0, this.viewH * 0.12, this.viewW, this.viewH * 0.48);
-    auroraGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    auroraGrad.addColorStop(0.32, 'rgba(94, 234, 212, 0.65)');
-    auroraGrad.addColorStop(0.65, 'rgba(125, 211, 252, 0.5)');
-    auroraGrad.addColorStop(1, 'rgba(196, 181, 253, 0)');
-    ctx.fillStyle = auroraGrad;
-    ctx.beginPath();
-    const sway = Math.sin(this.clock * 0.35) * 20;
-    ctx.moveTo(0, this.viewH * 0.22 + sway);
-    ctx.bezierCurveTo(
-      this.viewW * 0.3, this.viewH * 0.08 - sway,
-      this.viewW * 0.7, this.viewH * 0.34 + sway,
-      this.viewW, this.viewH * 0.18 - sway
-    );
-    ctx.lineTo(this.viewW, this.viewH * 0.38);
-    ctx.bezierCurveTo(
-      this.viewW * 0.65, this.viewH * 0.5 + sway,
-      this.viewW * 0.35, this.viewH * 0.26 - sway,
-      0, this.viewH * 0.4
-    );
-    ctx.closePath();
-    ctx.fill();
-
-    // Distant ringed alien moon silhouette in upper-right sky
-    const mx = this.viewW * 0.84;
-    const my = this.viewH * 0.2;
-    ctx.globalAlpha = 0.26;
-    const moonGrad = ctx.createRadialGradient(mx - 12, my - 12, 6, mx, my, 46);
-    moonGrad.addColorStop(0, '#e0f7ff');
-    moonGrad.addColorStop(0.65, '#7dd3fc');
-    moonGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = moonGrad;
-    ctx.beginPath();
-    ctx.arc(mx, my, 46, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.32)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(mx, my, 68, 14, -0.22, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Faint drifting cloud wisps
-    ctx.globalAlpha = 0.06;
-    ctx.fillStyle = '#bae6fd';
-    for (let i = 0; i < 4; i++) {
-      const cx = ((this.clock * (5 + i * 2) + i * 340) % (this.viewW + 300)) - 150;
-      const cy = 70 + i * 110;
-      ctx.fillRect(Math.round(cx), cy, 130 + i * 20, 12);
-      ctx.fillRect(Math.round(cx + 26), cy - 8, 76 + i * 12, 8);
-    }
-    ctx.restore();
-  }
-
-  private drawHexTile(ctx: CanvasRenderingContext2D, tile: Tile, key: string): void {
-    const pos = axialToWorld(tile.q, tile.r, tile.height);
-    const pal = TERRAIN_PALETTE[tile.terrain];
-    const verts = getHexVertices(pos.x, pos.y);
-    const baseDepth = (tile.height + 1.2) * HEIGHT_STEP + 16;
-
-    const drawSide = (i0: number, i1: number, color: string) => {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(verts[i0].x, verts[i0].y);
-      ctx.lineTo(verts[i1].x, verts[i1].y);
-      ctx.lineTo(verts[i1].x, verts[i1].y + baseDepth);
-      ctx.lineTo(verts[i0].x, verts[i0].y + baseDepth);
-      ctx.closePath();
-      ctx.fill();
-    };
-
-    drawSide(0, 1, pal.right);
-    drawSide(1, 2, pal.left);
-    drawSide(2, 3, pal.left);
-
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
-    ctx.lineWidth = 1;
-    for (let d = 10; d < baseDepth; d += 12) {
-      ctx.beginPath();
-      ctx.moveTo(verts[2].x, verts[2].y + d);
-      ctx.lineTo(verts[1].x, verts[1].y + d);
-      ctx.lineTo(verts[0].x, verts[0].y + d);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = tile.decorSeed % 2 === 0 ? pal.top : pal.topHi;
-    ctx.beginPath();
-    ctx.moveTo(verts[0].x, verts[0].y);
-    for (let i = 1; i < 6; i++) ctx.lineTo(verts[i].x, verts[i].y);
-    ctx.closePath();
-    ctx.fill();
-
-    if (tile.terrain === 'water') {
-      const wave = Math.sin(this.clock * 2.5 + tile.q * 0.9) * 3;
-      ctx.fillStyle = 'rgba(125, 249, 255, 0.42)';
-      ctx.fillRect(Math.round(pos.x - 16 + wave), Math.round(pos.y - 4), 14, 2);
-      ctx.fillRect(Math.round(pos.x + 2 - wave), Math.round(pos.y + 4), 12, 2);
-    }
-
-    if (tile.terrain === 'bridge' || tile.terrain === 'stone') {
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(pos.x - 18, pos.y - 4);
-      ctx.lineTo(pos.x + 18, pos.y - 4);
-      ctx.moveTo(pos.x - 12, pos.y + 6);
-      ctx.lineTo(pos.x + 14, pos.y + 6);
-      ctx.stroke();
-    }
-
-    if (tile.terrain === 'shrine') {
-      const pulse = 0.55 + 0.45 * Math.sin(this.clock * 3.2 + tile.q);
-      const nodeColor =
-        tile.nodeOwner === 'player'
-          ? '#62f5e3'
-          : tile.nodeOwner === 'enemy'
-            ? '#ff6b57'
-            : '#f5c96b';
-      ctx.save();
-      ctx.strokeStyle = nodeColor;
-      ctx.globalAlpha = 0.55 + pulse * 0.4;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.ellipse(pos.x, pos.y, 24, 12, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = nodeColor;
-      ctx.globalAlpha = 0.16 + pulse * 0.14;
-      ctx.fill();
-      ctx.restore();
-    }
-
-    ctx.strokeStyle = 'rgba(12, 18, 26, 0.48)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(verts[0].x, verts[0].y);
-    for (let i = 1; i < 6; i++) ctx.lineTo(verts[i].x, verts[i].y);
-    ctx.closePath();
-    ctx.stroke();
-
-    const pulse = 0.22 + 0.12 * Math.sin(this.clock * 4.5);
-    const drawOverlay = (fill: string, stroke: string) => {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.moveTo(verts[0].x, verts[0].y);
-      for (let i = 1; i < 6; i++) ctx.lineTo(verts[i].x, verts[i].y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-    };
-
-    if (this.summonTiles.has(key)) {
-      drawOverlay(`rgba(124, 196, 250, ${pulse + 0.16})`, '#9be7ff');
-    } else if (this.actionMode === 'heal' && this.healTargets.has(key)) {
-      drawOverlay(`rgba(85, 214, 148, ${pulse + 0.14})`, '#6ef2ad');
-    } else if ((this.actionMode === 'attack' || this.actionMode === 'move') && this.attackTargets.has(key)) {
-      drawOverlay(`rgba(228, 94, 75, ${pulse + 0.16})`, '#ff8875');
-    } else if (this.actionMode === 'move' && this.reachable.has(key)) {
-      drawOverlay(`rgba(88, 184, 245, ${pulse})`, 'rgba(130, 212, 255, 0.85)');
-    }
-
-    if (this.hoveredKey === key && this.phase === 'player') {
-      const inner = getHexVertices(pos.x, pos.y, HEX_RADIUS_X - 2, HEX_RADIUS_Y - 1);
-      ctx.strokeStyle = '#fff0b8';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(inner[0].x, inner[0].y);
-      for (let i = 1; i < 6; i++) ctx.lineTo(inner[i].x, inner[i].y);
-      ctx.closePath();
-      ctx.stroke();
-    }
-  }
-
-  private drawProp(ctx: CanvasRenderingContext2D, tile: Tile): void {
-    const pos = axialToWorld(tile.q, tile.r, tile.height);
-    const x = Math.round(pos.x);
-    const y = Math.round(pos.y);
-
-    switch (tile.prop) {
-      case 'tree': {
-        const px = x + 19;
-        const py = y - 6;
-        ctx.fillStyle = '#3b291c';
-        ctx.fillRect(px - 2, py - 8, 4, 9);
-        ctx.fillStyle = '#0e7490';
-        ctx.fillRect(px - 10, py - 15, 20, 8);
-        ctx.fillStyle = '#22d3ee';
-        ctx.fillRect(px - 8, py - 22, 16, 8);
-        ctx.fillStyle = '#a5f3fc';
-        ctx.fillRect(px - 5, py - 28, 10, 7);
-        break;
-      }
-      case 'bamboo': {
-        const px = x - 20;
-        const py = y - 4;
-        const sway = Math.round(Math.sin(this.clock * 2 + tile.decorSeed) * 1.5);
-        ctx.fillStyle = '#337544';
-        ctx.fillRect(px, py - 24, 3, 24);
-        ctx.fillRect(px + 6, py - 19, 3, 19);
-        ctx.fillStyle = '#63b874';
-        ctx.fillRect(px - 4 + sway, py - 26, 9, 4);
-        ctx.fillRect(px + 3 + sway, py - 21, 8, 3);
-        break;
-      }
-      case 'pillar': {
-        ctx.fillStyle = '#48515c';
-        ctx.fillRect(x - 20, y - 24, 9, 22);
-        ctx.fillStyle = '#7c8794';
-        ctx.fillRect(x - 22, y - 27, 13, 4);
-        ctx.fillRect(x - 22, y - 4, 13, 3);
-        break;
-      }
-      case 'crystal': {
-        const floatY = Math.round(Math.sin(this.clock * 2.8 + tile.q) * 3);
-        ctx.fillStyle = 'rgba(104, 220, 255, 0.28)';
-        ctx.beginPath();
-        ctx.arc(x, y - 22 + floatY, 19, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#58c6f5';
-        ctx.beginPath();
-        ctx.moveTo(x, y - 38 + floatY);
-        ctx.lineTo(x + 9, y - 22 + floatY);
-        ctx.lineTo(x, y - 8 + floatY);
-        ctx.lineTo(x - 9, y - 22 + floatY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#e6f9ff';
-        ctx.fillRect(x - 2, y - 30 + floatY, 3, 10);
-        break;
-      }
-      case 'lantern': {
-        const px = x + 23;
-        const py = y - 2;
-        const glow = 0.35 + 0.15 * Math.sin(this.clock * 4 + tile.q);
-        ctx.fillStyle = `rgba(255, 206, 115, ${glow})`;
-        ctx.beginPath();
-        ctx.arc(px, py - 14, 16, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#4e555c';
-        ctx.fillRect(px - 2, py - 12, 4, 12);
-        ctx.fillStyle = '#ffda7a';
-        ctx.fillRect(px - 3, py - 17, 6, 5);
-        ctx.fillStyle = '#363b40';
-        ctx.fillRect(px - 5, py - 20, 10, 3);
-        break;
-      }
-      case 'banner': {
-        const wave = Math.round(Math.sin(this.clock * 4) * 2);
-        ctx.fillStyle = '#362d30';
-        ctx.fillRect(x + 19, y - 30, 3, 30);
-        ctx.fillStyle = '#b53328';
-        ctx.fillRect(x + 21, y - 28, 12 + wave, 14);
-        ctx.fillStyle = '#f5c96b';
-        ctx.fillRect(x + 24, y - 24, 5, 5);
-        break;
-      }
-      case 'rock': {
-        ctx.fillStyle = '#4f5761';
-        ctx.fillRect(x - 19, y - 5, 10, 6);
-        ctx.fillStyle = '#737d8a';
-        ctx.fillRect(x - 17, y - 7, 6, 3);
-        break;
-      }
-    }
-  }
-
-  private drawUnit(ctx: CanvasRenderingContext2D, u: Unit): void {
-    const tile = this.tiles.get(coordKey(u.q, u.r));
-    const basePos =
-      u.visX !== undefined && u.visY !== undefined
-        ? { x: u.visX, y: u.visY }
-        : axialToWorld(u.q, u.r, tile?.height ?? 1);
-
-    const x = basePos.x + u.animOffsetX;
-    const y = basePos.y + u.animOffsetY;
-    const bob = u.acted ? 0 : Math.sin(this.clock * 4.2 + u.bobPhase) * 2;
-    const isSelected = u.uid === this.selectedUnitId;
-    const elMeta = ELEMENTS[u.element];
-    const sel = this.getSelectedUnit();
-
-    // 1. Contact shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 3, 19, 8.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 2. Strong element-colored ground pedestal ring (INSTANT Five Elements readability!)
-    ctx.save();
-    ctx.fillStyle = elMeta.bg;
-    ctx.strokeStyle = elMeta.border;
-    ctx.lineWidth = u.isCommander ? 3 : 2.2;
-    ctx.beginPath();
-    ctx.ellipse(x, y + 1, u.isCommander ? 23 : 19, u.isCommander ? 11 : 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // Extra double ring for Commander & Boss so win/loss targets stand out
-    if (u.isCommander) {
-      ctx.save();
-      ctx.strokeStyle = u.faction === 'player' ? '#fde68a' : '#ff6b6b';
-      ctx.lineWidth = 1.6;
-      ctx.globalAlpha = 0.7 + 0.3 * Math.sin(this.clock * 3.5);
-      ctx.beginPath();
-      ctx.ellipse(x, y + 1, 28, 13.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Selected bright gold ring
-    if (isSelected) {
-      ctx.save();
-      ctx.strokeStyle = '#fff3b0';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(x, y + 1, 26, 12.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 3. Crisp HD Pixel Sprite (24x24 hero scale for commander + 5 orbiting Five Elements orbs!)
-    const sprite = getUnitSprite(u.spriteKey);
-    const isRefCommander = u.spriteKey === 'player_commander';
-    const scale = (isRefCommander ? 2.5 : u.isCommander ? 2.85 : 2.55) * u.spawnScale;
-
-    if (isRefCommander && !u.acted) {
-      const orbColors = ['#f5c96b', '#5eeea0', '#4cc9ff', '#ff7043', '#d4a359'];
-      const orbAngles = [-2.68, -2.12, -1.57, -1.02, -0.46];
-      ctx.save();
-      for (let i = 0; i < 5; i++) {
-        const ang = orbAngles[i] + Math.sin(this.clock * 1.6 + i * 0.9) * 0.06;
-        const ox = x + Math.cos(ang) * 44;
-        const oy = y - 68 + Math.sin(ang) * 32 + Math.sin(this.clock * 3.1 + i * 1.2) * 2.0;
-        ctx.fillStyle = orbColors[i];
-        ctx.globalAlpha = 0.28;
-        ctx.beginPath();
-        ctx.arc(ox, oy, 6.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.95;
-        ctx.beginPath();
-        ctx.arc(ox, oy, 3.0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(ox - 0.8, oy - 0.8, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    const dw = sprite.width * scale;
-    const dh = sprite.height * scale;
-
-    let barAnchorY = Math.round(y - dh - 5);
-    ctx.save();
-    ctx.translate(x, y + bob);
-    if (u.facing === -1) ctx.scale(-1, 1);
-    if (u.acted && u.faction === 'player') {
-      ctx.filter = 'grayscale(38%) brightness(0.78)';
-    }
-    if (u.hitFlash > 0) {
-      ctx.filter = 'brightness(2.8)';
-    }
-    if (isRefCommander && this.commanderCastTimer >= 0 && this.commanderCastLoaded) {
-      // REAL 4-frame Attack / Command Cast animation!
-      const fw = this.commanderCastImg.width / 4;
-      const fh = this.commanderCastImg.height;
-      const progress = Math.min(0.999, this.commanderCastTimer / this.commanderCastDuration);
-      const frameIdx = Math.floor(progress * 4);
-      const sh = 104 * u.spawnScale;
-      const sw = sh * (fw / fh);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(this.commanderCastImg, frameIdx * fw, 0, fw, fh, -sw / 2, -sh + 8, sw, sh);
-      barAnchorY = Math.round(y - sh - 2);
-    } else if (isRefCommander && u.visX !== undefined && this.commanderWalkLoaded) {
-      // REAL 4-frame alternating walk cycle!
-      const fw = this.commanderWalkImg.width / 4;
-      const fh = this.commanderWalkImg.height;
-      const frameIdx = Math.floor(this.clock * 9.5) % 4;
-      const sh = 104 * u.spawnScale;
-      const sw = sh * (fw / fh);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(this.commanderWalkImg, frameIdx * fw, 0, fw, fh, -sw / 2, -sh + 8, sw, sh);
-      barAnchorY = Math.round(y - sh - 2);
-    } else if (isRefCommander && this.commanderStandeeLoaded) {
-      const sh = 104 * u.spawnScale;
-      const sw = sh * (this.commanderStandeeImg.width / this.commanderStandeeImg.height);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(this.commanderStandeeImg, -sw / 2, -sh + 8, sw, sh);
-      barAnchorY = Math.round(y - sh - 2);
-    } else {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sprite, -dw / 2, -dh + 6, dw, dh);
-    }
-    ctx.restore();
-
-    // 4. High-contrast Element Emblem Badge + HP Bar above unit
-    const barW = 42;
-    const barH = 6;
-    const bx = Math.round(x - barW / 2 + 6);
-    const by = barAnchorY;
-    const ratio = Math.max(0, u.hp / u.maxHp);
-
-    // HP bar background & fill
-    ctx.fillStyle = '#090e14';
-    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
-    ctx.fillStyle = u.faction === 'player' ? '#38e294' : '#ff5f4f';
-    ctx.fillRect(bx, by, Math.round(barW * ratio), barH);
-
-    // Large circular Element Emblem badge on left of HP bar
-    const ex = bx - 9;
-    const ey = by + 3;
-    ctx.save();
-    ctx.fillStyle = '#0d151e';
-    ctx.beginPath();
-    ctx.arc(ex, ey, 9.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = elMeta.border;
-    ctx.beginPath();
-    ctx.arc(ex, ey, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0c1118';
-    ctx.font = '900 10px "Noto Sans TC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(elMeta.label, ex, ey + 0.5);
-    ctx.restore();
-
-    // 5. Commander crown marker (clarifies Victory/Defeat targets!)
-    if (u.isCommander) {
-      ctx.save();
-      ctx.font = '900 11px "Noto Sans TC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = u.faction === 'player' ? '#fde047' : '#ff7b72';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#0c1118';
-      const label = u.faction === 'player' ? '👑 主將' : '☠ 目標';
-      ctx.strokeText(label, x, by - 8);
-      ctx.fillText(label, x, by - 8);
-      ctx.restore();
-    }
-
-    // 6. Live Five Elements Counter Indicator when a player unit is selected!
-    if (sel && sel.faction === 'player' && u.faction === 'enemy' && this.phase === 'player') {
-      const rel = getElementRelation(sel.element, u.element);
-      if (rel.relation === 'counter' || rel.relation === 'weak') {
-        const iy = by - (u.isCommander ? 22 : 11) + Math.sin(this.clock * 6) * 2;
-        ctx.save();
-        ctx.textAlign = 'center';
-        ctx.font = '900 11px "Noto Sans TC", sans-serif';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#0c1118';
-        const txt = rel.relation === 'counter' ? '▲ 克!' : '▼ 危';
-        ctx.strokeText(txt, x, iy);
-        ctx.fillStyle = rel.relation === 'counter' ? '#ffe066' : '#9eb0c0';
-        ctx.fillText(txt, x, iy);
-        ctx.restore();
       }
     }
   }
@@ -1868,7 +1231,7 @@ export class TacticsEngine {
       commanderAvailable: Boolean(cmd),
       undoCount: this.undoStack.length,
       summonTemplates: SUMMON_POOL,
-      muted: sound.muted
+      muted: sound.muted,
     };
   }
 

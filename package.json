@@ -11,5 +11,9 @@
   "devDependencies": {
     "typescript": "^5.7.2",
     "vite": "^6.0.5"
+  },
+  "dependencies": {
+    "@esotericsoftware/spine-pixi-v8": "^4.3.17",
+    "pixi.js": "^8.24.0"
   }
 }

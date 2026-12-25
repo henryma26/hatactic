@@ -1,22 +1,22 @@
 :root {
-  --bg-deep: #0e161d;
-  --panel-bg: rgba(16, 24, 33, 0.88);
-  --panel-bg-strong: rgba(14, 21, 30, 0.96);
-  --border-brass: rgba(214, 179, 108, 0.42);
-  --border-soft: rgba(173, 194, 210, 0.22);
-  --text-main: #f4efe4;
-  --text-muted: #9eb0c0;
-  --gold: #f5c96b;
+  --bg-deep: #091124;
+  --panel-bg: rgba(12, 22, 42, 0.84);
+  --panel-bg-strong: rgba(10, 19, 36, 0.94);
+  --border-brass: rgba(125, 211, 252, 0.45);
+  --border-soft: rgba(94, 234, 212, 0.24);
+  --text-main: #f4f7fb;
+  --text-muted: #9eb5cc;
+  --gold: #facc15;
   --gold-deep: #b88735;
-  --teal: #62d4c8;
-  --danger: #e45e4b;
-  --danger-dark: #9c2d20;
-  --heal: #55d694;
-  --summon: #7cc4fa;
+  --teal: #5eead4;
+  --danger: #f43f5e;
+  --danger-dark: #9f1239;
+  --heal: #22c55e;
+  --summon: #38bdf8;
   --font-ui: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-pixel: 'Silkscreen', 'Noto Sans TC', monospace;
-  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.52);
-  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.56), 0 0 20px rgba(56, 189, 248, 0.08);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.44);
 }
 
 *,
