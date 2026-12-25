@@ -448,31 +448,52 @@ export class SpaceTacticsRenderer {
       .fill({ color: 0x0ea5e9, alpha: 0.08 });
     this.islandLayer.addChild(islandShadow);
 
+    const gridGfx = new Graphics();
     for (const tile of tiles) {
       const pos = axialToWorld(tile.q, tile.r, tile.height);
+      const verts = getHexVertices(pos.x, pos.y);
+      const flatPts: number[] = [];
+      for (const v of verts) flatPts.push(v.x, v.y);
+
       if (usePngs) {
-        const key = mapTerrainToTextureKey(tile.terrain, tile.nodeOwner);
-        const tex = this.manifestTextures.get(`tile:${key}`) ?? this.manifestTextures.get('tile:stone');
+        const key = tile.spriteOverride ?? mapTerrainToTextureKey(tile.terrain, tile.nodeOwner);
+        const tex =
+          this.manifestTextures.get(`tile:${key}`) ??
+          this.manifestTextures.get(`tile:${mapTerrainToTextureKey(tile.terrain, tile.nodeOwner)}`) ??
+          this.manifestTextures.get('tile:stone');
         if (tex) {
           const spr = new Sprite(tex);
           const anchorY =
             key === 'crystal_violet'
               ? 0.67
-              : key === 'crystal_cyan'
+              : key === 'crystal_cyan' || key === 'relic_altar' || key === 'demonic_spires'
                 ? 0.61
-                : key === 'pad_gold' || key === 'pad_cyan'
-                  ? 0.53
-                  : 0.51;
+                : key === 'amber_crystals' || key === 'biolum_fungi' || key === 'alien_roots'
+                  ? 0.58
+                  : key === 'pad_gold' || key === 'pad_cyan' || key === 'power_reactor' || key === 'warp_pad'
+                    ? 0.53
+                    : 0.51;
           spr.anchor.set(0.5, anchorY);
           spr.position.set(pos.x, pos.y + 4);
           spr.width = 88;
           spr.scale.y = spr.scale.x;
           this.islandLayer.addChild(spr);
+
+          // Crisp hex border overlay so players can read tile count & boundaries effortlessly
+          const inner = getHexVertices(pos.x, pos.y, HEX_RADIUS_X - 0.8, HEX_RADIUS_Y - 0.5);
+          const innerPts: number[] = [];
+          for (const v of inner) innerPts.push(v.x, v.y);
+          const rimColor = tile.height >= 3 ? 0xfef08a : 0xbae6fd;
+          const rimAlpha = tile.height >= 3 ? 0.42 : 0.34;
+          gridGfx
+            .poly(flatPts)
+            .stroke({ width: 2.2, color: 0x050b16, alpha: 0.48 })
+            .poly(innerPts)
+            .stroke({ width: 1.15, color: rimColor, alpha: rimAlpha });
           continue;
         }
       }
 
-      const verts = getHexVertices(pos.x, pos.y);
       const baseDepth = (tile.height + 1.35) * HEIGHT_STEP + 20;
       const cliff = new Graphics()
         .poly([verts[0].x, verts[0].y, verts[1].x, verts[1].y, verts[1].x, verts[1].y + baseDepth, verts[0].x, verts[0].y + baseDepth])
@@ -492,15 +513,14 @@ export class SpaceTacticsRenderer {
         : tile.terrain === 'cliff' ? p.cliffTop
         : hi ? p.tileBaseHi : p.tileBase;
 
-      const flatPts: number[] = [];
-      for (const v of verts) flatPts.push(v.x, v.y);
       const top = new Graphics()
         .poly(flatPts)
         .fill(topColor)
-        .stroke({ width: 1.4, color: p.tileEdge, alpha: 0.72 });
+        .stroke({ width: 1.6, color: p.tileEdge, alpha: 0.85 });
       this.islandLayer.addChild(top);
     }
 
+    this.islandLayer.addChild(gridGfx);
     this.staticIslandBuilt = true;
   }
 
