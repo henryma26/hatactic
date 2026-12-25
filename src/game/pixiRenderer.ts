@@ -448,10 +448,18 @@ export class SpaceTacticsRenderer {
         const tex = this.manifestTextures.get(`tile:${key}`) ?? this.manifestTextures.get('tile:stone');
         if (tex) {
           const spr = new Sprite(tex);
-          spr.anchor.set(0.5, 0.58);
-          spr.position.set(pos.x, pos.y);
-          spr.width = 96;
-          spr.height = 72 + tile.height * HEIGHT_STEP * 0.45;
+          const anchorY =
+            key === 'crystal_violet'
+              ? 0.67
+              : key === 'crystal_cyan'
+                ? 0.61
+                : key === 'pad_gold' || key === 'pad_cyan'
+                  ? 0.53
+                  : 0.51;
+          spr.anchor.set(0.5, anchorY);
+          spr.position.set(pos.x, pos.y + 4);
+          spr.width = 88;
+          spr.scale.y = spr.scale.x;
           this.islandLayer.addChild(spr);
           continue;
         }
@@ -649,7 +657,7 @@ export class SpaceTacticsRenderer {
           .stroke({ width: 2.6, color: 0xfef08a, alpha: 0.95 });
       }
 
-      if (tile.prop) {
+      if (tile.prop && !this.manifestTextures.has('tile:stone')) {
         this.drawProp(tile, pos.x, pos.y, clock);
       }
     }
