@@ -3,13 +3,12 @@ import { TacticsEngine } from './game/engine';
 import { ELEMENTS, TERRAIN_META, TIME_META } from './game/elements';
 import { getUnitSprite } from './game/sprites';
 import { GamePhase, HudSnapshot } from './game/types';
-import commanderPortraitUrl from './assets/commander_portrait.jpg';
-import commanderHeroUrl from './assets/commander_hero.jpg';
+import { getUnitPortraitUrl } from './game/unitAssetManifest';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const titleOverlay = document.getElementById('title-overlay')!;
 const titleHeroImg = document.getElementById('title-hero-img') as HTMLImageElement;
-titleHeroImg.src = commanderHeroUrl;
+titleHeroImg.src = getUnitPortraitUrl('player_commander') ?? '';
 const hud = document.getElementById('hud')!;
 const btnStart = document.getElementById('btn-start')!;
 
@@ -231,9 +230,10 @@ function renderHud(s: HudSnapshot): void {
     ucRng.textContent = u.rangeMin === u.rangeMax ? String(u.rangeMax) : `${u.rangeMin}-${u.rangeMax}`;
     ucSkill.textContent = u.skillLabel;
 
-    if (u.spriteKey === 'player_commander') {
-      if (!unitPortraitImg.getAttribute('src')) {
-        unitPortraitImg.src = commanderHeroUrl;
+    const portUrl = getUnitPortraitUrl(u.spriteKey);
+    if (portUrl) {
+      if (unitPortraitImg.getAttribute('src') !== portUrl) {
+        unitPortraitImg.src = portUrl;
       }
       unitPortraitImg.classList.remove('hidden');
       unitPortrait.classList.add('hidden');
@@ -267,7 +267,7 @@ function renderHud(s: HudSnapshot): void {
   btnQuickSummon.disabled = !s.canSummonNow;
   btnEndTurn.disabled = s.phase !== 'player';
 
-  // Populate Summon Modal with crisp pixel portraits + counter pills + WT speed
+  // Populate Summon Modal with HD portraits (or pixel fallback) + counter pills + WT speed
   summonList.innerHTML = '';
   for (const tpl of s.summonTemplates) {
     const cost = tpl.summonCost ?? 22;
@@ -280,13 +280,25 @@ function renderHud(s: HudSnapshot): void {
     const left = document.createElement('div');
     left.className = 'summon-item-left';
 
-    const pCanvas = document.createElement('canvas');
-    pCanvas.width = 40;
-    pCanvas.height = 40;
-    pCanvas.className = 'summon-portrait';
-    const pctx = pCanvas.getContext('2d')!;
-    pctx.imageSmoothingEnabled = false;
-    pctx.drawImage(getUnitSprite(tpl.spriteKey), 2, 2, 36, 36);
+    const tplPortUrl = getUnitPortraitUrl(tpl.spriteKey);
+    if (tplPortUrl) {
+      const pImg = document.createElement('img');
+      pImg.src = tplPortUrl;
+      pImg.alt = tpl.name;
+      pImg.className = 'summon-portrait';
+      pImg.style.objectFit = 'cover';
+      pImg.style.imageRendering = 'auto';
+      left.appendChild(pImg);
+    } else {
+      const pCanvas = document.createElement('canvas');
+      pCanvas.width = 40;
+      pCanvas.height = 40;
+      pCanvas.className = 'summon-portrait';
+      const pctx = pCanvas.getContext('2d')!;
+      pctx.imageSmoothingEnabled = false;
+      pctx.drawImage(getUnitSprite(tpl.spriteKey), 2, 2, 36, 36);
+      left.appendChild(pCanvas);
+    }
 
     const info = document.createElement('div');
     info.className = 'summon-info';
@@ -298,7 +310,6 @@ function renderHud(s: HudSnapshot): void {
       <span>血 ${tpl.maxHp} · 攻 ${tpl.atk} · 防 ${tpl.def} · 移 ${tpl.move} · WT ${tpl.baseWt}</span>
     `;
 
-    left.appendChild(pCanvas);
     left.appendChild(info);
 
     const costDiv = document.createElement('div');

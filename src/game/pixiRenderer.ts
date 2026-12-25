@@ -27,14 +27,18 @@ import {
   mapTerrainToTextureKey,
   type IslandBackdropKey,
 } from './assetManifest';
-import commanderStandeeUrl from '../assets/commander_standee.png';
-import commanderWalkUrl from '../assets/commander_walk_sheet.png';
-import commanderCastUrl from '../assets/commander_cast_sheet.png';
-import commanderIdleUrl from '../assets/commander_idle_sheet.png';
-import commanderHitUrl from '../assets/commander_hit_sheet.png';
-import commanderSummonUrl from '../assets/commander_summon_sheet.png';
-import commanderVictoryUrl from '../assets/commander_victory_sheet.png';
-import commanderDefeatUrl from '../assets/commander_defeat_sheet.png';
+import {
+  UNIT_ASSET_MANIFEST,
+  type UnitSkinManifest,
+} from './unitAssetManifest';
+
+export type UnitAnimType = 'attack' | 'cast' | 'summon' | 'hit';
+
+export interface UnitAnimTimer {
+  type: UnitAnimType;
+  timer: number;
+  duration: number;
+}
 
 export interface RenderOptions {
   /** Optional pre-baked floating island backdrop rendered beneath hex sprites */
@@ -71,6 +75,7 @@ export interface RenderFrameState {
   commanderSummonDuration: number;
   commanderHitTimer: number;
   commanderHitDuration: number;
+  unitAnimTimers: Map<string, UnitAnimTimer>;
   spineViews: Map<string, Container>;
   showPlayerOverlays: boolean;
 }
@@ -144,14 +149,21 @@ export class SpaceTacticsRenderer {
   private pixelTextures = new Map<string, Texture>();
   private manifestTextures = new Map<string, Texture>();
   private renderOptions: RenderOptions = { useTileSprites: true, islandBaseKey: 'stage01' };
-  private standeeTex: Texture | null = null;
-  private walkFrames: Texture[] = [];
-  private castFrames: Texture[] = [];
-  private idleFrames: Texture[] = [];
-  private hitFrames: Texture[] = [];
-  private summonFrames: Texture[] = [];
-  private victoryFrames: Texture[] = [];
-  private defeatFrames: Texture[] = [];
+  private unitPacks = new Map<
+    string,
+    {
+      manifest: UnitSkinManifest;
+      standee: Texture | null;
+      idle: Texture[];
+      walk: Texture[];
+      attack: Texture[];
+      cast: Texture[];
+      summon: Texture[];
+      hit: Texture[];
+      victory: Texture[];
+      defeat: Texture[];
+    }
+  >();
 
   // Zero-GC reusable unit view caches
   private unitCaches = new Map<string, UnitViewCache>();
@@ -193,10 +205,9 @@ export class SpaceTacticsRenderer {
 
     this.initStarsAndMotes();
 
-    // AWAIT both Commander sprites and Texture-First PNGs BEFORE first frame renders!
-    // This completely eliminates the brief "old Minecraft pixel sprite" flash on load.
+    // AWAIT both unit manifest sprites and Texture-First map PNGs BEFORE first frame renders!
     await Promise.all([
-      this.loadCommanderTextures(),
+      this.loadUnitManifestTextures(),
       this.preloadManifestTextures(),
     ]);
 
@@ -246,29 +257,57 @@ export class SpaceTacticsRenderer {
     return arr;
   }
 
-  private async loadCommanderTextures(): Promise<void> {
-    try {
-      const [standee, walk, cast, idle, hit, summon, victory, defeat] = await Promise.all([
-        Assets.load<Texture>(commanderStandeeUrl),
-        Assets.load<Texture>(commanderWalkUrl),
-        Assets.load<Texture>(commanderCastUrl),
-        Assets.load<Texture>(commanderIdleUrl),
-        Assets.load<Texture>(commanderHitUrl),
-        Assets.load<Texture>(commanderSummonUrl),
-        Assets.load<Texture>(commanderVictoryUrl),
-        Assets.load<Texture>(commanderDefeatUrl),
-      ]);
-      this.standeeTex = standee;
-      this.walkFrames = this.sliceSheet(walk, 4);
-      this.castFrames = this.sliceSheet(cast, 4);
-      this.idleFrames = this.sliceSheet(idle, 4);
-      this.hitFrames = this.sliceSheet(hit, 4);
-      this.summonFrames = this.sliceSheet(summon, 4);
-      this.victoryFrames = this.sliceSheet(victory, 2);
-      this.defeatFrames = this.sliceSheet(defeat, 2);
-    } catch {
-      // Kept null; Commander never flashes the crude pixel fallback
-    }
+  /** Preloads every registered unit's default skin from public/assets/units/ */
+  private async loadUnitManifestTextures(): Promise<void> {
+    const entries = Object.entries(UNIT_ASSET_MANIFEST);
+    await Promise.all(
+      entries.map(async ([spriteKey, entry]) => {
+        const skin = entry.skins[entry.defaultSkin];
+        if (!skin) return;
+        const pack = {
+          manifest: skin,
+          standee: null as Texture | null,
+          idle: [] as Texture[],
+          walk: [] as Texture[],
+          attack: [] as Texture[],
+          cast: [] as Texture[],
+          summon: [] as Texture[],
+          hit: [] as Texture[],
+          victory: [] as Texture[],
+          defeat: [] as Texture[],
+        };
+        const tasks: Array<Promise<void>> = [];
+        tasks.push(
+          Assets.load<Texture>(skin.standee)
+            .then((t) => {
+              pack.standee = t;
+            })
+            .catch(() => {}),
+        );
+        for (const actionKey of [
+          'idle',
+          'walk',
+          'attack',
+          'cast',
+          'summon',
+          'hit',
+          'victory',
+          'defeat',
+        ] as const) {
+          const spec = skin.sheets[actionKey];
+          if (!spec) continue;
+          tasks.push(
+            Assets.load<Texture>(spec.url)
+              .then((t) => {
+                pack[actionKey] = this.sliceSheet(t, spec.frames);
+              })
+              .catch(() => {}),
+          );
+        }
+        await Promise.all(tasks);
+        this.unitPacks.set(spriteKey, pack);
+      }),
+    );
   }
 
   private initStarsAndMotes(): void {
@@ -812,49 +851,84 @@ export class SpaceTacticsRenderer {
         spineView.scale.x = Math.abs(spineView.scale.x) * u.facing;
         spineView.position.set(0, bob);
         barAnchorY = -102;
-      } else if (isRefCommander) {
-        // NEVER flash the old crude Minecraft pixel sprite for Commander 陸離!
-        let tex: Texture | null = this.standeeTex;
-        let sh = 104 * u.spawnScale;
-        let extraBob = 0;
+      } else if (UNIT_ASSET_MANIFEST[u.spriteKey]) {
+        // NEVER flash the old crude pixel sprite for any unit registered in UNIT_ASSET_MANIFEST!
+        const pack = this.unitPacks.get(u.spriteKey);
+        if (pack) {
+          let tex: Texture | null = pack.standee;
+          let sh = pack.manifest.displayHeight * u.spawnScale;
+          let extraBob = 0;
+          const anim = state.unitAnimTimers.get(u.uid);
 
-        if (state.phase === 'victory' && this.victoryFrames.length === 2) {
-          tex = this.victoryFrames[Math.floor(state.clock * 2.2) % 2];
-        } else if (state.phase === 'defeat' && this.defeatFrames.length === 2) {
-          tex = this.defeatFrames[Math.min(1, Math.floor(state.clock * 1.4))];
-          sh = 88 * u.spawnScale;
-        } else if (state.commanderHitTimer >= 0 && this.hitFrames.length === 4) {
-          const p = Math.min(0.999, state.commanderHitTimer / state.commanderHitDuration);
-          tex = this.hitFrames[Math.floor(p * 4)];
-        } else if (state.commanderSummonTimer >= 0 && this.summonFrames.length === 4) {
-          const p = Math.min(0.999, state.commanderSummonTimer / state.commanderSummonDuration);
-          tex = this.summonFrames[Math.floor(p * 4)];
-          sh = 112 * u.spawnScale;
-        } else if (state.commanderCastTimer >= 0 && this.castFrames.length === 4) {
-          const p = Math.min(0.999, state.commanderCastTimer / state.commanderCastDuration);
-          tex = this.castFrames[Math.floor(p * 4)];
-        } else if (u.visX !== undefined && this.walkFrames.length === 4) {
-          tex = this.walkFrames[Math.floor(state.clock * 9.5) % 4];
-        } else if (this.idleFrames.length === 4) {
-          tex = this.idleFrames[Math.floor(state.clock * 2.6) % 4];
-          extraBob = Math.sin(state.clock * 2.4) * 1.2;
-        }
+          if (state.phase === 'victory' && pack.victory.length > 0) {
+            tex = pack.victory[Math.floor(state.clock * 2.2) % pack.victory.length];
+            sh = (pack.manifest.sheets.victory?.height ?? pack.manifest.displayHeight) * u.spawnScale;
+          } else if (state.phase === 'defeat' && pack.defeat.length > 0) {
+            tex = pack.defeat[Math.min(pack.defeat.length - 1, Math.floor(state.clock * 1.4))];
+            sh = (pack.manifest.sheets.defeat?.height ?? pack.manifest.displayHeight) * u.spawnScale;
+          } else if (
+            (isRefCommander && state.commanderHitTimer >= 0 && pack.hit.length > 0) ||
+            (anim?.type === 'hit' && pack.hit.length > 0)
+          ) {
+            const p =
+              anim?.type === 'hit'
+                ? Math.min(0.999, anim.timer / anim.duration)
+                : Math.min(0.999, state.commanderHitTimer / state.commanderHitDuration);
+            tex = pack.hit[Math.floor(p * pack.hit.length)];
+            sh = (pack.manifest.sheets.hit?.height ?? pack.manifest.displayHeight) * u.spawnScale;
+          } else if (
+            (isRefCommander && state.commanderSummonTimer >= 0 && pack.summon.length > 0) ||
+            (anim?.type === 'summon' && pack.summon.length > 0)
+          ) {
+            const p =
+              anim?.type === 'summon'
+                ? Math.min(0.999, anim.timer / anim.duration)
+                : Math.min(0.999, state.commanderSummonTimer / state.commanderSummonDuration);
+            tex = pack.summon[Math.floor(p * pack.summon.length)];
+            sh = (pack.manifest.sheets.summon?.height ?? pack.manifest.displayHeight) * u.spawnScale;
+          } else if (anim?.type === 'attack' && pack.attack.length > 0) {
+            const p = Math.min(0.999, anim.timer / anim.duration);
+            tex = pack.attack[Math.floor(p * pack.attack.length)];
+            sh = (pack.manifest.sheets.attack?.height ?? pack.manifest.displayHeight) * u.spawnScale;
+          } else if (
+            (isRefCommander && state.commanderCastTimer >= 0 && pack.cast.length > 0) ||
+            (anim?.type === 'cast' && pack.cast.length > 0)
+          ) {
+            const p =
+              anim?.type === 'cast'
+                ? Math.min(0.999, anim.timer / anim.duration)
+                : Math.min(0.999, state.commanderCastTimer / state.commanderCastDuration);
+            tex = pack.cast[Math.floor(p * pack.cast.length)];
+            sh = (pack.manifest.sheets.cast?.height ?? pack.manifest.displayHeight) * u.spawnScale;
+          } else if (u.visX !== undefined && pack.walk.length > 0) {
+            tex = pack.walk[Math.floor(state.clock * 9.5) % pack.walk.length];
+            sh = (pack.manifest.sheets.walk?.height ?? pack.manifest.displayHeight) * u.spawnScale;
+          } else if (pack.idle.length > 0) {
+            tex = pack.idle[Math.floor(state.clock * 2.6) % pack.idle.length];
+            extraBob = Math.sin(state.clock * 2.4 + u.bobPhase) * 1.2;
+          } else {
+            extraBob = u.acted ? 0 : Math.sin(state.clock * 2.4 + u.bobPhase) * 1.3;
+          }
 
-        if (tex) {
-          spr.visible = true;
-          if (spr.texture !== tex) spr.texture = tex;
-          spr.height = sh;
-          spr.width = sh * (tex.width / tex.height);
-          spr.position.set(0, 8 + extraBob);
-          spr.scale.x = Math.abs(spr.scale.x) * u.facing;
-          spr.alpha = 1;
-          spr.tint =
-            u.hitFlash > 0
-              ? 0xffbbbb
-              : u.acted && u.faction === 'player' && state.phase === 'player'
-                ? 0xd6e0ea
-                : 0xffffff;
-          barAnchorY = -sh - 2;
+          if (tex) {
+            spr.visible = true;
+            if (spr.texture !== tex) spr.texture = tex;
+            spr.height = sh;
+            spr.width = sh * (tex.width / tex.height);
+            spr.position.set(0, (pack.manifest.footOffsetY ?? 7) + extraBob);
+            spr.scale.x = Math.abs(spr.scale.x) * u.facing;
+            // Always keep HD heroes 100% solid opaque; show acted state via cool tint instead of ghostly transparency!
+            spr.alpha = 1;
+            spr.tint =
+              u.hitFlash > 0
+                ? 0xffbbbb
+                : u.acted && u.faction === 'player' && state.phase === 'player'
+                  ? 0xd6e0ea
+                  : 0xffffff;
+            barAnchorY = -sh - 2;
+          } else {
+            spr.visible = false;
+          }
         } else {
           spr.visible = false;
         }

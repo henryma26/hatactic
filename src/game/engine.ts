@@ -27,8 +27,9 @@ import {
 } from './hex';
 import { buildStage1, createUnit, ENEMY_SUMMON_POOL, MAX_UNITS_PER_SIDE, SUMMON_POOL } from './stage1';
 import { sound } from './audio';
-import { SpaceTacticsRenderer } from './pixiRenderer';
+import { SpaceTacticsRenderer, type UnitAnimTimer } from './pixiRenderer';
 import { toTokenElement } from './themeTokens';
+import { UNIT_ASSET_MANIFEST } from './unitAssetManifest';
 
 interface UndoSnapshot {
   units: Unit[];
@@ -105,6 +106,7 @@ export class TacticsEngine {
   private commanderSummonDuration = 0.78;
   private commanderHitTimer = -1;
   private commanderHitDuration = 0.55;
+  private unitAnimTimers = new Map<string, UnitAnimTimer>();
   private clock = 0;
   private rafId = 0;
   private lastFrameTime = 0;
@@ -787,7 +789,9 @@ export class TacticsEngine {
         unit.visY =
           p0.y +
           (p1.y - p0.y) * t -
-          (unit.spriteKey === 'player_commander' ? Math.abs(Math.sin(t * Math.PI * 2)) * 2.5 : Math.sin(t * Math.PI) * 14);
+          (UNIT_ASSET_MANIFEST[unit.spriteKey]
+            ? Math.abs(Math.sin(t * Math.PI * 2)) * 2.5
+            : Math.sin(t * Math.PI) * 14);
         await this.sleep(16);
       }
     }
@@ -823,6 +827,8 @@ export class TacticsEngine {
     if (attacker.spriteKey === 'player_commander') {
       this.commanderCastDuration = 0.56;
       this.commanderCastTimer = 0;
+    } else if (UNIT_ASSET_MANIFEST[attacker.spriteKey]?.skins.default?.sheets.attack) {
+      this.unitAnimTimers.set(attacker.uid, { type: 'attack', timer: 0, duration: 0.54 });
     }
 
     const forecast = this.calculateCombat(attacker, target);
@@ -926,7 +932,13 @@ export class TacticsEngine {
     if (healer.faction === 'player') this.pushUndoSnapshot();
     this.isAnimating = true;
     const tTile = this.tiles.get(coordKey(target.q, target.r));
+    const hTile = this.tiles.get(coordKey(healer.q, healer.r));
+    const hPos = axialToWorld(healer.q, healer.r, hTile?.height ?? 1);
     const tPos = axialToWorld(target.q, target.r, tTile?.height ?? 1);
+    healer.facing = tPos.x >= hPos.x ? 1 : -1;
+    if (UNIT_ASSET_MANIFEST[healer.spriteKey]?.skins.default?.sheets.attack) {
+      this.unitAnimTimers.set(healer.uid, { type: 'attack', timer: 0, duration: 0.56 });
+    }
     const amount = healer.healPower ?? 26;
     target.hp = Math.min(target.maxHp, target.hp + amount);
     sound.heal();
@@ -1330,6 +1342,7 @@ export class TacticsEngine {
         commanderSummonDuration: this.commanderSummonDuration,
         commanderHitTimer: this.commanderHitTimer,
         commanderHitDuration: this.commanderHitDuration,
+        unitAnimTimers: this.unitAnimTimers,
         spineViews: this.spineViews,
         showPlayerOverlays: this.phase === 'player',
       });
@@ -1355,6 +1368,12 @@ export class TacticsEngine {
       this.commanderHitTimer += dt;
       if (this.commanderHitTimer >= this.commanderHitDuration) {
         this.commanderHitTimer = -1;
+      }
+    }
+    for (const [uid, anim] of this.unitAnimTimers) {
+      anim.timer += dt;
+      if (anim.timer >= anim.duration) {
+        this.unitAnimTimers.delete(uid);
       }
     }
 
