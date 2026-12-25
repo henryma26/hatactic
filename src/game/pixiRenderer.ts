@@ -448,7 +448,6 @@ export class SpaceTacticsRenderer {
       .fill({ color: 0x0ea5e9, alpha: 0.08 });
     this.islandLayer.addChild(islandShadow);
 
-    const gridGfx = new Graphics();
     for (const tile of tiles) {
       const pos = axialToWorld(tile.q, tile.r, tile.height);
       const verts = getHexVertices(pos.x, pos.y);
@@ -478,18 +477,6 @@ export class SpaceTacticsRenderer {
           spr.width = 88;
           spr.scale.y = spr.scale.x;
           this.islandLayer.addChild(spr);
-
-          // Crisp hex border overlay so players can read tile count & boundaries effortlessly
-          const inner = getHexVertices(pos.x, pos.y, HEX_RADIUS_X - 0.8, HEX_RADIUS_Y - 0.5);
-          const innerPts: number[] = [];
-          for (const v of inner) innerPts.push(v.x, v.y);
-          const rimColor = tile.height >= 3 ? 0xfef08a : 0xbae6fd;
-          const rimAlpha = tile.height >= 3 ? 0.42 : 0.34;
-          gridGfx
-            .poly(flatPts)
-            .stroke({ width: 2.2, color: 0x050b16, alpha: 0.48 })
-            .poly(innerPts)
-            .stroke({ width: 1.15, color: rimColor, alpha: rimAlpha });
           continue;
         }
       }
@@ -516,11 +503,10 @@ export class SpaceTacticsRenderer {
       const top = new Graphics()
         .poly(flatPts)
         .fill(topColor)
-        .stroke({ width: 1.6, color: p.tileEdge, alpha: 0.85 });
+        .stroke({ width: 1.4, color: p.tileEdge, alpha: 0.72 });
       this.islandLayer.addChild(top);
     }
 
-    this.islandLayer.addChild(gridGfx);
     this.staticIslandBuilt = true;
   }
 
