@@ -137,6 +137,7 @@ export class SpaceTacticsRenderer {
   // Dynamic Graphics/Sprite pools
   private staticIslandBuilt = false;
   private hasTileTextures = false;
+  private tileSprites = new Map<string, Sprite>();
   private tileHighlightGfx = new Graphics();
   private tileAnimGfx = new Graphics();
   private fxGfx = new Graphics();
@@ -423,6 +424,7 @@ export class SpaceTacticsRenderer {
   private buildIslandGeometry(tiles: Tile[]): void {
     this.islandBaseLayer.removeChildren();
     this.islandLayer.removeChildren();
+    this.tileSprites.clear();
     const p = SPACE_THEME_TOKENS.palette;
 
     if (this.renderOptions.islandBaseKey) {
@@ -477,6 +479,7 @@ export class SpaceTacticsRenderer {
           spr.width = 84;
           spr.scale.y = spr.scale.x;
           this.islandLayer.addChild(spr);
+          this.tileSprites.set(coordKey(tile.q, tile.r), spr);
           continue;
         }
       }
@@ -618,6 +621,9 @@ export class SpaceTacticsRenderer {
           .stroke({ width: 2.4, color: nodeColor, alpha: 0.48 + pulse * 0.4 });
       }
 
+      const tileSpr = this.tileSprites.get(key);
+      let isLit = true;
+
       if (state.summonTiles.has(key)) {
         drawTacticalHex(pos.x, pos.y, 0xd97706, rangePulse + 0.14, 0xfef08a, 0.94, true);
       } else if (state.actionMode === 'heal' && state.healTargets.has(key)) {
@@ -627,11 +633,12 @@ export class SpaceTacticsRenderer {
       } else if (state.actionMode === 'move' && state.reachable.has(key)) {
         drawTacticalHex(pos.x, pos.y, 0x0284c7, 0.22 + 0.08 * Math.sin(clock * 3.6), 0xbae6fd, 0.9, true);
       } else if (dimUnreachable && key !== selectedKey) {
-        // Dim non-movable tiles so the active unit's movement range pops clearly
-        const fullVerts = getHexVertices(pos.x, pos.y, HEX_RADIUS_X + 0.4, HEX_RADIUS_Y + 0.3);
-        const dPts: number[] = [];
-        for (const v of fullVerts) dPts.push(v.x, v.y);
-        this.tileHighlightGfx.poly(dPts).fill({ color: 0x050b16, alpha: 0.46 });
+        isLit = false;
+      }
+
+      if (tileSpr) {
+        const targetTint = isLit ? 0xffffff : 0x3f495e;
+        if (tileSpr.tint !== targetTint) tileSpr.tint = targetTint;
       }
 
       if (state.hoveredKey === key && state.showPlayerOverlays) {
