@@ -1343,6 +1343,7 @@ export class TacticsEngine {
         commanderHitTimer: this.commanderHitTimer,
         commanderHitDuration: this.commanderHitDuration,
         unitAnimTimers: this.unitAnimTimers,
+        activeUnitId: this.activeUnitId,
         spineViews: this.spineViews,
         showPlayerOverlays: this.phase === 'player',
       });

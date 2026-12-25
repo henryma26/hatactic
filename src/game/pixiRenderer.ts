@@ -76,6 +76,7 @@ export interface RenderFrameState {
   commanderHitTimer: number;
   commanderHitDuration: number;
   unitAnimTimers: Map<string, UnitAnimTimer>;
+  activeUnitId: string | null;
   spineViews: Map<string, Container>;
   showPlayerOverlays: boolean;
 }
@@ -107,10 +108,12 @@ interface UnitViewCache {
   elLabel: Text;
   crownText: Text | null;
   counterText: Text;
+  activeArrowGfx: Graphics;
   lastHpRatio: number;
   lastBarY: number;
   lastRingState: string;
   lastCounterStr: string;
+  lastArrowFaction: string;
   lastSpineRef: Container | null;
 }
 
@@ -733,11 +736,14 @@ export class SpaceTacticsRenderer {
     counterText.anchor.set(0.5, 1);
     counterText.visible = false;
 
+    const activeArrowGfx = new Graphics();
+    activeArrowGfx.visible = false;
+
     holder.addChild(baseGfx);
     if (orbsGfx) holder.addChild(orbsGfx);
     holder.addChild(spr, barGfx, elLabel);
     if (crownText) holder.addChild(crownText);
-    holder.addChild(counterText);
+    holder.addChild(counterText, activeArrowGfx);
 
     this.unitLayer.addChild(holder);
 
@@ -750,10 +756,12 @@ export class SpaceTacticsRenderer {
       elLabel,
       crownText,
       counterText,
+      activeArrowGfx,
       lastHpRatio: -1,
       lastBarY: 0,
       lastRingState: '',
       lastCounterStr: '',
+      lastArrowFaction: '',
       lastSpineRef: null,
     };
     this.unitCaches.set(u.uid, cache);
@@ -994,6 +1002,41 @@ export class SpaceTacticsRenderer {
       if (counterText.visible) {
         const iy = by - (u.isCommander ? 20 : 8) + Math.sin(state.clock * 6) * 1.8;
         counterText.position.set(0, iy);
+      }
+
+      const isActiveActor =
+        state.activeUnitId === u.uid &&
+        state.phase !== 'victory' &&
+        state.phase !== 'defeat';
+      const { activeArrowGfx } = cache;
+      if (isActiveActor) {
+        if (cache.lastArrowFaction !== u.faction) {
+          cache.lastArrowFaction = u.faction;
+          const outerCol = u.faction === 'player' ? 0x5eead4 : 0xf43f5e;
+          const fillCol = u.faction === 'player' ? 0xfef08a : 0xfda4af;
+          activeArrowGfx
+            .clear()
+            // Soft outer halo behind arrow
+            .poly([0, 4, -14, -16, -5, -16, -5, -24, 5, -24, 5, -16, 14, -16])
+            .fill({ color: outerCol, alpha: 0.34 })
+            // Crisp downward tactical arrow with dark stroke
+            .poly([0, 0, -10, -13, -3.5, -13, -3.5, -21, 3.5, -21, 3.5, -13, 10, -13])
+            .fill({ color: fillCol, alpha: 0.98 })
+            .stroke({ color: 0x091124, width: 2.2 })
+            // Bright inner highlight core
+            .poly([0, -3.5, -5.5, -11, 5.5, -11])
+            .fill({ color: 0xffffff, alpha: 0.9 });
+        }
+        activeArrowGfx.visible = true;
+        const bounce = Math.sin(state.clock * 6.5) * 4.5;
+        const topOffset =
+          (u.isCommander ? 26 : 12) + (counterText.visible ? 16 : 0);
+        activeArrowGfx.position.set(0, by - topOffset + bounce);
+        const pulseScale = 1 + Math.sin(state.clock * 6.5) * 0.08;
+        activeArrowGfx.scale.set(pulseScale);
+        holder.zIndex = Math.max(holder.zIndex, u.r * 100 + u.q + 15);
+      } else {
+        activeArrowGfx.visible = false;
       }
     }
   }

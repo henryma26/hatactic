@@ -32,6 +32,52 @@ export const ASSET_MANIFEST = {
   },
 } as const;
 
+export type FutureTileTextureKey =
+  | 'magma'
+  | 'frozen_ice'
+  | 'deep_water'
+  | 'corrupted_soil'
+  | 'mechanized_grate'
+  | 'scorched_ash'
+  | 'gold_vein'
+  | 'alien_roots'
+  | 'toxic_sludge'
+  | 'ancient_runes'
+  | 'desert_sand'
+  | 'amber_crystals'
+  | 'power_reactor'
+  | 'energy_conduit'
+  | 'demonic_spires'
+  | 'warp_pad'
+  | 'biolum_fungi'
+  | 'plasma_fissure'
+  | 'force_barrier'
+  | 'relic_altar';
+
+/** Archived hex tile sprites ready for Stage 02+ (loaded on demand when used) */
+export const FUTURE_STAGE_TILES: Record<FutureTileTextureKey, string> = {
+  magma: './assets/tiles/hex_magma.png',
+  frozen_ice: './assets/tiles/hex_frozen_ice.png',
+  deep_water: './assets/tiles/hex_deep_water.png',
+  corrupted_soil: './assets/tiles/hex_corrupted_soil.png',
+  mechanized_grate: './assets/tiles/hex_mechanized_grate.png',
+  scorched_ash: './assets/tiles/hex_scorched_ash.png',
+  gold_vein: './assets/tiles/hex_gold_vein.png',
+  alien_roots: './assets/tiles/hex_alien_roots.png',
+  toxic_sludge: './assets/tiles/hex_toxic_sludge.png',
+  ancient_runes: './assets/tiles/hex_ancient_runes.png',
+  desert_sand: './assets/tiles/hex_desert_sand.png',
+  amber_crystals: './assets/tiles/hex_amber_crystals.png',
+  power_reactor: './assets/tiles/hex_power_reactor.png',
+  energy_conduit: './assets/tiles/hex_energy_conduit.png',
+  demonic_spires: './assets/tiles/hex_demonic_spires.png',
+  warp_pad: './assets/tiles/hex_warp_pad.png',
+  biolum_fungi: './assets/tiles/hex_biolum_fungi.png',
+  plasma_fissure: './assets/tiles/hex_plasma_fissure.png',
+  force_barrier: './assets/tiles/hex_force_barrier.png',
+  relic_altar: './assets/tiles/hex_relic_altar.png',
+};
+
 export type IslandBackdropKey = keyof typeof ASSET_MANIFEST.islandBackdrop;
 
 export function mapTerrainToTextureKey(
