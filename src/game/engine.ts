@@ -93,6 +93,10 @@ export class TacticsEngine {
   private shakeStrength = 0;
   private commanderCastTimer = -1;
   private commanderCastDuration = 0.62;
+  private commanderSummonTimer = -1;
+  private commanderSummonDuration = 0.78;
+  private commanderHitTimer = -1;
+  private commanderHitDuration = 0.55;
   private clock = 0;
   private rafId = 0;
   private lastFrameTime = 0;
@@ -635,6 +639,10 @@ export class TacticsEngine {
 
     target.hp = Math.max(0, target.hp - forecast.amount);
     target.hitFlash = 0.24;
+    if (target.spriteKey === 'player_commander') {
+      this.commanderHitDuration = 0.55;
+      this.commanderHitTimer = 0;
+    }
     this.shakeTimer = forecast.relation === 'counter' ? 0.24 : 0.14;
     this.shakeStrength = forecast.relation === 'counter' ? 7 : 4;
     sound.hit(forecast.relation === 'counter');
@@ -715,8 +723,8 @@ export class TacticsEngine {
     const tTile = this.tiles.get(coordKey(q, r));
     const pos = axialToWorld(q, r, tTile?.height ?? 1);
     if (commander.spriteKey === 'player_commander') {
-      this.commanderCastDuration = 0.62;
-      this.commanderCastTimer = 0;
+      this.commanderSummonDuration = 0.78;
+      this.commanderSummonTimer = 0;
     }
     const beamColor = ELEMENTS[tpl.element].border;
 
@@ -1100,6 +1108,7 @@ export class TacticsEngine {
         selectedUnit: this.getSelectedUnit(),
         hoveredKey: this.hoveredKey,
         timeOfDay: this.getTimeOfDay(),
+        phase: this.phase,
         clock: this.clock,
         camX: this.camX,
         camY: this.camY,
@@ -1117,6 +1126,10 @@ export class TacticsEngine {
         summonBeams: this.summonBeams,
         commanderCastTimer: this.commanderCastTimer,
         commanderCastDuration: this.commanderCastDuration,
+        commanderSummonTimer: this.commanderSummonTimer,
+        commanderSummonDuration: this.commanderSummonDuration,
+        commanderHitTimer: this.commanderHitTimer,
+        commanderHitDuration: this.commanderHitDuration,
         spineViews: this.spineViews,
         showPlayerOverlays: this.phase === 'player',
       });
@@ -1130,6 +1143,18 @@ export class TacticsEngine {
       this.commanderCastTimer += dt;
       if (this.commanderCastTimer >= this.commanderCastDuration) {
         this.commanderCastTimer = -1;
+      }
+    }
+    if (this.commanderSummonTimer >= 0) {
+      this.commanderSummonTimer += dt;
+      if (this.commanderSummonTimer >= this.commanderSummonDuration) {
+        this.commanderSummonTimer = -1;
+      }
+    }
+    if (this.commanderHitTimer >= 0) {
+      this.commanderHitTimer += dt;
+      if (this.commanderHitTimer >= this.commanderHitDuration) {
+        this.commanderHitTimer = -1;
       }
     }
 
