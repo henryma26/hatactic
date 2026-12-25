@@ -153,8 +153,8 @@ export class TacticsEngine {
     this.commanderCastImg.onload = () => { this.commanderCastLoaded = true; };
     this.commanderCastImg.src = commanderCastUrl;
     this.initAmbientMotes();
-    this.loadStage();
     this.resize();
+    this.loadStage();
     this.bindEvents();
 
     this.lastFrameTime = performance.now();
@@ -244,8 +244,9 @@ export class TacticsEngine {
   public resetCamera(): void {
     this.camX = 0;
     this.camY = 12;
-    const minDim = Math.min(this.viewW, this.viewH);
-    this.zoom = Math.max(0.75, Math.min(1.26, minDim / 620));
+    const fitW = this.viewW / 760;
+    const fitH = this.viewH / 560;
+    this.zoom = Math.max(0.46, Math.min(1.22, Math.min(fitW, fitH)));
   }
 
   public adjustZoom(delta: number): void {
