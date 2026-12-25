@@ -611,18 +611,6 @@ export class SpaceTacticsRenderer {
           .fill({ color: 0x7dd3fc, alpha: 0.45 });
       }
 
-      if (tile.terrain === 'shrine') {
-        const nodeColor =
-          tile.nodeOwner === 'player'
-            ? 0x5eead4
-            : tile.nodeOwner === 'enemy'
-              ? 0xf43f5e
-              : 0xfacc15;
-        this.tileAnimGfx
-          .ellipse(pos.x, pos.y, 24, 12)
-          .stroke({ width: 2.4, color: nodeColor, alpha: 0.48 + pulse * 0.4 });
-      }
-
       const tileSpr = this.tileSprites.get(key);
       let isLit = true;
 
@@ -639,7 +627,16 @@ export class SpaceTacticsRenderer {
       }
 
       if (tileSpr) {
-        const targetTint = isLit ? 0xffffff : 0x3f495e;
+        let targetTint = isLit ? 0xffffff : 0x3f495e;
+        if (tile.terrain === 'shrine') {
+          if (tile.nodeOwner === 'player') {
+            targetTint = isLit ? 0x5eeea0 : 0x20573a; // Player owned: green
+          } else if (tile.nodeOwner === 'enemy') {
+            targetTint = isLit ? 0xff6b6b : 0x5e2626; // Enemy owned: red
+          } else {
+            targetTint = isLit ? 0xffe066 : 0x5e5222; // Uncaptured: yellow
+          }
+        }
         if (tileSpr.tint !== targetTint) tileSpr.tint = targetTint;
       }
 
