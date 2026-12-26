@@ -1,0 +1,1125 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HATactic 地圖編輯器 | Hex Map Editor</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,4 58,19 58,45 32,60 6,45 6,19' fill='%231c3347' stroke='%235eead4' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-size='26' font-weight='bold' fill='%23fef08a'%3E圖%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #070d1d;
+      --panel: rgba(11, 20, 38, 0.92);
+      --panel-strong: rgba(15, 26, 48, 0.97);
+      --border: rgba(125, 211, 252, 0.28);
+      --accent: #38bdf8;
+      --teal: #5eead4;
+      --gold: #fde047;
+      --danger: #fb7185;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang HK", sans-serif;
+      font-size: 13px;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      grid-template-rows: 48px 1fr;
+      width: 100vw;
+      height: 100dvh;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 12px;
+      background: var(--panel-strong);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 8px;
+      font-weight: 900; font-size: 14px; color: #f8fafc;
+      white-space: nowrap;
+    }
+    .brand span { color: var(--teal); font-size: 11px; padding: 2px 6px; border: 1px solid rgba(94,234,212,.4); border-radius: 99px; }
+    .hdr-actions {
+      display: flex; align-items: center; gap: 6px;
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .hdr-actions::-webkit-scrollbar { display: none; }
+    button, input, select {
+      font-family: inherit;
+    }
+    .btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(30, 58, 95, 0.55);
+      color: var(--text);
+      font-size: 12px; font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all .12s ease;
+    }
+    .btn:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.25); }
+    .btn.primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #7dd3fc;
+      color: #fff;
+    }
+    .btn.gold {
+      background: linear-gradient(135deg, #ca8a04, #eab308);
+      border-color: #fef08a;
+      color: #091124;
+    }
+    .btn.active {
+      border-color: var(--gold);
+      background: rgba(250, 204, 21, 0.22);
+      color: #fef9c3;
+    }
+    .btn.danger { border-color: rgba(244,63,94,.5); color: #fecdd3; }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 10px;
+      gap: 10px;
+      z-index: 15;
+    }
+    .section {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(125, 211, 252, 0.16);
+      border-radius: 8px;
+      padding: 9px;
+    }
+    .sec-title {
+      font-size: 11px; font-weight: 900; color: var(--teal);
+      letter-spacing: .06em; margin-bottom: 7px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .field {
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 10px; color: var(--muted); font-weight: 700; }
+    .field input, .field select {
+      background: #091124;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: #f8fafc;
+      padding: 5px 7px;
+      font-size: 12px;
+      width: 100%;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .tab {
+      padding: 5px 2px;
+      border-radius: 5px;
+      border: 1px solid rgba(125, 211, 252, 0.22);
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--muted);
+      font-size: 11px; font-weight: 700;
+      cursor: pointer; text-align: center;
+    }
+    .tab.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.24);
+      color: #f0f9ff;
+    }
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    .tile-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 5px 3px;
+      border-radius: 6px;
+      border: 1.5px solid rgba(148, 163, 184, 0.2);
+      background: rgba(9, 17, 36, 0.85);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 10px;
+      transition: all .1s ease;
+    }
+    .tile-btn img {
+      width: 54px; height: 46px; object-fit: contain; pointer-events: none;
+    }
+    .tile-btn span {
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+    }
+    .tile-btn.active {
+      border-color: var(--gold);
+      background: rgba(250, 204, 21, 0.16);
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.25);
+    }
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+    }
+    .chip-btn {
+      padding: 7px 6px;
+      border-radius: 6px;
+      border: 1.5px solid rgba(148, 163, 184, 0.25);
+      background: rgba(9, 17, 36, 0.85);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 11px; font-weight: 700;
+      text-align: left;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .chip-btn small { font-size: 9px; color: var(--muted); font-weight: 500; }
+    .chip-btn.active {
+      border-color: var(--gold);
+      background: rgba(250, 204, 21, 0.18);
+      color: #fef9c3;
+    }
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    .canvas-wrap {
+      position: relative;
+      overflow: hidden;
+      background: #070d1d;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .status-bar {
+      position: absolute;
+      left: 10px; right: 10px; bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      pointer-events: none;
+    }
+    .pill {
+      padding: 5px 10px;
+      border-radius: 99px;
+      background: rgba(9, 17, 36, 0.88);
+      border: 1px solid var(--border);
+      font-size: 11px; font-weight: 700;
+      backdrop-filter: blur(6px);
+      pointer-events: auto;
+    }
+    .toggles {
+      position: absolute;
+      top: 10px; right: 10px;
+      display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end;
+    }
+    .modal {
+      position: fixed; inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px; z-index: 50;
+    }
+    .modal.hidden { display: none; }
+    .modal-card {
+      width: min(760px, 96vw);
+      max-height: 90dvh;
+      background: var(--panel-strong);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal-card h3 { font-size: 15px; color: var(--gold); }
+    .modal-card textarea {
+      width: 100%;
+      height: 360px;
+      background: #060b16;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: #a5f3fc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      padding: 10px;
+      resize: vertical;
+    }
+    .modal-foot {
+      display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
+    }
+    .hidden { display: none !important; }
+    #btn-toggle-sidebar { display: none; }
+    @media (max-width: 760px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+      #btn-toggle-sidebar { display: inline-flex; }
+      aside {
+        position: fixed;
+        left: 0; top: 48px; bottom: 0;
+        width: min(300px, 86vw);
+        transform: translateX(-100%);
+        transition: transform .18s ease;
+        box-shadow: 6px 0 24px rgba(0,0,0,.6);
+      }
+      aside.open { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <button id="btn-toggle-sidebar" class="btn">工具欄</button>
+        HATactic 地圖編輯器 <span>28 款真圖</span>
+      </div>
+      <div class="hdr-actions">
+        <button id="btn-undo" class="btn" title="還原上一步 (Ctrl+Z)">↩ 還原</button>
+        <button id="btn-pan-mode" class="btn" title="切換拖曳平移鏡頭">✋ 移鏡</button>
+        <button id="btn-center" class="btn">⌖ 置中</button>
+        <button id="btn-import" class="btn">匯入 JSON</button>
+        <button id="btn-export-json" class="btn primary">匯出 JSON</button>
+        <button id="btn-export-ts" class="btn gold">匯出 stage.ts</button>
+        <a href="./" class="btn" style="text-decoration:none;">返回遊戲</a>
+      </div>
+    </header>
+
+    <aside id="sidebar">
+      <div class="section">
+        <div class="sec-title">關卡基本設定</div>
+        <div class="field-grid">
+          <div class="field">
+            <label>關卡編號</label>
+            <input id="inp-id" type="number" min="1" max="99" value="3" />
+          </div>
+          <div class="field">
+            <label>地圖半徑</label>
+            <select id="inp-radius">
+              <option value="3">半徑 3 (37 格)</option>
+              <option value="4" selected>半徑 4 (61 格)</option>
+              <option value="5">半徑 5 (91 格)</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label>關卡名稱</label>
+            <input id="inp-name" type="text" value="自訂星域" />
+          </div>
+          <div class="field">
+            <label>我方開局 EN</label>
+            <input id="inp-player-en" type="number" min="0" max="999" value="70" />
+          </div>
+          <div class="field">
+            <label>敵方開局 EN</label>
+            <input id="inp-enemy-en" type="number" min="0" max="999" value="60" />
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">快速範本</div>
+        <div class="preset-row">
+          <button class="btn" id="btn-preset-blank">空白草地</button>
+          <button class="btn" id="btn-preset-s1">第 1 關</button>
+          <button class="btn" id="btn-preset-s2">第 2 關</button>
+        </div>
+      </div>
+
+      <div class="section" style="flex:1;">
+        <div class="sec-title">繪製筆刷 <span id="active-brush-label" style="color:#fde047;">外觀：星合金</span></div>
+        <div class="tabs">
+          <button class="tab active" data-tab="sprite">貼圖</button>
+          <button class="tab" data-tab="terrain">屬性</button>
+          <button class="tab" data-tab="height">高度</button>
+          <button class="tab" data-tab="marker">節點/將</button>
+        </div>
+
+        <div id="tab-sprite">
+          <div style="font-size:10px;color:#94a3b8;margin-bottom:5px;">點貼圖會順便設定預設地形屬性（之後可喺「屬性」分頁微調）</div>
+          <div class="tile-grid" id="sprite-palette"></div>
+        </div>
+
+        <div id="tab-terrain" class="hidden">
+          <div class="chip-grid" id="terrain-palette"></div>
+        </div>
+
+        <div id="tab-height" class="hidden">
+          <div class="chip-grid" id="height-palette"></div>
+        </div>
+
+        <div id="tab-marker" class="hidden">
+          <div class="chip-grid" id="marker-palette"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="canvas-wrap">
+      <canvas id="editor-canvas"></canvas>
+      <div class="toggles">
+        <button id="tog-coords" class="btn active">顯示座標</button>
+        <button id="tog-height" class="btn active">顯示高度</button>
+        <button id="tog-grid" class="btn">網格線</button>
+      </div>
+      <div class="status-bar">
+        <div class="pill" id="hover-info">移動滑鼠 / 點擊六角格開始繪製 · 滾輪縮放 · 右鍵拖曳移鏡</div>
+        <div class="pill" id="map-stats">格數 61 · 節點 0</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Export / Import Modal -->
+  <div id="io-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="io-title">匯出資料</h3>
+      <textarea id="io-text" spellcheck="false"></textarea>
+      <div class="modal-foot">
+        <button id="io-apply" class="btn primary hidden">確認匯入</button>
+        <button id="io-copy" class="btn gold">複製到剪貼簿</button>
+        <button id="io-download" class="btn primary">下載檔案</button>
+        <button id="io-close" class="btn">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // === CONSTANTS (matches src/game/hex.ts exactly) ===
+    const HEX_RX = 44;
+    const HEX_RY = 26;
+    const HEIGHT_STEP = 14;
+
+    const TILES_META = [
+      // Core 8
+      { key: 'moss', label: '苔原', defaultTerrain: 'grass', isBase: true },
+      { key: 'stone', label: '星合金', defaultTerrain: 'stone', isBase: true },
+      { key: 'circuit', label: '光軌橋', defaultTerrain: 'bridge', isBase: true },
+      { key: 'crystal_cyan', label: '青晶林', defaultTerrain: 'forest', isBase: true },
+      { key: 'crystal_violet', label: '紫晶壁', defaultTerrain: 'cliff', isBase: true },
+      { key: 'pad_cyan', label: '淺溪板', defaultTerrain: 'water', isBase: true },
+      { key: 'pad_gold', label: '金能板', defaultTerrain: 'stone', isBase: true },
+      { key: 'star_node', label: '星能節點', defaultTerrain: 'shrine', isBase: true },
+      // Extra 20
+      { key: 'magma', label: '岩漿', defaultTerrain: 'water', isBase: false },
+      { key: 'frozen_ice', label: '冰原', defaultTerrain: 'grass', isBase: false },
+      { key: 'deep_water', label: '深水', defaultTerrain: 'water', isBase: false },
+      { key: 'corrupted_soil', label: '蝕化土', defaultTerrain: 'grass', isBase: false },
+      { key: 'mechanized_grate', label: '機械格', defaultTerrain: 'stone', isBase: false },
+      { key: 'scorched_ash', label: '焦土', defaultTerrain: 'grass', isBase: false },
+      { key: 'gold_vein', label: '金礦脈', defaultTerrain: 'stone', isBase: false },
+      { key: 'alien_roots', label: '異星根', defaultTerrain: 'forest', isBase: false },
+      { key: 'toxic_sludge', label: '毒沼', defaultTerrain: 'water', isBase: false },
+      { key: 'ancient_runes', label: '古符文', defaultTerrain: 'stone', isBase: false },
+      { key: 'desert_sand', label: '沙地', defaultTerrain: 'grass', isBase: false },
+      { key: 'amber_crystals', label: '琥珀晶', defaultTerrain: 'forest', isBase: false },
+      { key: 'power_reactor', label: '反應爐', defaultTerrain: 'stone', isBase: false },
+      { key: 'energy_conduit', label: '能量管', defaultTerrain: 'bridge', isBase: false },
+      { key: 'demonic_spires', label: '魔岩塔', defaultTerrain: 'cliff', isBase: false },
+      { key: 'warp_pad', label: '傳送陣', defaultTerrain: 'stone', isBase: false },
+      { key: 'biolum_fungi', label: '螢光菇', defaultTerrain: 'grass', isBase: false },
+      { key: 'plasma_fissure', label: '電漿裂', defaultTerrain: 'cliff', isBase: false },
+      { key: 'force_barrier', label: '力場壁', defaultTerrain: 'cliff', isBase: false },
+      { key: 'relic_altar', label: '遺蹟壇', defaultTerrain: 'stone', isBase: false },
+    ];
+
+    const TERRAIN_INFO = [
+      { id: 'grass', label: 'grass · 草地', desc: '防 0% · 移耗 1' },
+      { id: 'stone', label: 'stone · 石板', desc: '防 +12% · 移耗 1' },
+      { id: 'bridge', label: 'bridge · 橋樑', desc: '防 +5% · 移耗 1' },
+      { id: 'forest', label: 'forest · 晶林', desc: '防 +18% · 移耗 2' },
+      { id: 'water', label: 'water · 淺水', desc: '防 -5% · 移耗 2' },
+      { id: 'cliff', label: 'cliff · 阻擋', desc: '不可通行（非飛行）' },
+      { id: 'shrine', label: 'shrine · 節點', desc: '防 +20% · +8EN/回' },
+    ];
+
+    const HEIGHT_INFO = [
+      { id: 0, label: 'H0 · 低地/水面', desc: '最低層' },
+      { id: 1, label: 'H1 · 平地', desc: '標準高度' },
+      { id: 2, label: 'H2 · 高台', desc: '中層高地' },
+      { id: 3, label: 'H3 · 要塞頂', desc: '最高層' },
+      { id: 'inc', label: '＋ 升高 1 層', desc: '上限 H3' },
+      { id: 'dec', label: '－ 降低 1 層', desc: '下限 H0' },
+    ];
+
+    const MARKER_INFO = [
+      { id: 'node_neutral', label: '黃 · 中立節點', desc: 'shrine (null)' },
+      { id: 'node_player', label: '綠 · 我方節點', desc: 'shrine (player)' },
+      { id: 'node_enemy', label: '紅 · 敵方節點', desc: 'shrine (enemy)' },
+      { id: 'spawn_player', label: '👑 主角出生點', desc: '陸離 (WT 0)' },
+      { id: 'spawn_enemy', label: '☠ 敵將出生點', desc: '骸曜 (WT 25)' },
+    ];
+
+    const TERRAIN_TO_BASE_KEY = {
+      grass: 'moss',
+      forest: 'crystal_cyan',
+      bridge: 'circuit',
+      stone: 'stone',
+      shrine: 'star_node',
+      water: 'pad_cyan',
+      cliff: 'crystal_violet',
+    };
+
+    const ANCHOR_Y = {
+      crystal_violet: 0.67,
+      star_node: 0.62,
+      crystal_cyan: 0.61,
+      relic_altar: 0.61,
+      demonic_spires: 0.61,
+      amber_crystals: 0.58,
+      biolum_fungi: 0.58,
+      alien_roots: 0.58,
+      pad_gold: 0.53,
+      pad_cyan: 0.53,
+      power_reactor: 0.53,
+      warp_pad: 0.53,
+    };
+
+    // === STATE ===
+    let radius = 4;
+    let tiles = new Map();
+    let playerSpawn = { q: -1, r: 3 };
+    let enemySpawn = { q: 1, r: -3 };
+    let undoStack = [];
+
+    let brushMode = 'sprite'; // 'sprite' | 'terrain' | 'height' | 'marker'
+    let brushSprite = 'stone';
+    let brushTerrain = 'stone';
+    let brushHeight = 2;
+    let brushMarker = 'node_neutral';
+
+    let showCoords = true;
+    let showHeight = true;
+    let showGrid = false;
+    let panMode = false;
+
+    let camX = 0, camY = 0, zoom = 1;
+    let hoverKey = null;
+    let painting = false;
+    let panning = false;
+    let lastPtr = { x: 0, y: 0 };
+
+    const images = new Map();
+    let bgImg = null;
+
+    const canvas = document.getElementById('editor-canvas');
+    const ctx = canvas.getContext('2d');
+    const keyOf = (q, r) => `${q},${r}`;
+
+    function axialToWorld(q, r, h = 0) {
+      return {
+        x: HEX_RX * 1.56 * q,
+        y: HEX_RY * 1.66 * (r + q * 0.5) - h * HEIGHT_STEP,
+      };
+    }
+
+    function hexVertices(cx, cy, rx = HEX_RX, ry = HEX_RY) {
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry });
+      }
+      return pts;
+    }
+
+    function pointInPoly(px, py, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, yi = poly[i].y;
+        const xj = poly[j].x, yj = poly[j].y;
+        if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    }
+
+    function preloadImages() {
+      bgImg = new Image();
+      bgImg.src = './assets/bg/space_sky_core.png';
+      bgImg.onload = () => draw();
+      for (const m of TILES_META) {
+        const img = new Image();
+        img.src = `./assets/tiles/hex_${m.key}.png`;
+        img.onload = () => draw();
+        images.set(m.key, img);
+      }
+    }
+
+    function snapshot() {
+      return JSON.stringify({
+        radius,
+        playerSpawn,
+        enemySpawn,
+        tiles: Array.from(tiles.values()),
+      });
+    }
+
+    function pushUndo() {
+      undoStack.push(snapshot());
+      if (undoStack.length > 40) undoStack.shift();
+    }
+
+    function restore(json) {
+      const data = JSON.parse(json);
+      radius = data.radius;
+      document.getElementById('inp-radius').value = String(radius);
+      playerSpawn = data.playerSpawn;
+      enemySpawn = data.enemySpawn;
+      tiles.clear();
+      for (const t of data.tiles) tiles.set(keyOf(t.q, t.r), t);
+      updateStats();
+      draw();
+    }
+
+    function initBlank(rVal) {
+      radius = rVal;
+      tiles.clear();
+      for (let q = -radius; q <= radius; q++) {
+        const r1 = Math.max(-radius, -q - radius);
+        const r2 = Math.min(radius, -q + radius);
+        for (let r = r1; r <= r2; r++) {
+          tiles.set(keyOf(q, r), { q, r, terrain: 'grass', height: 1, nodeOwner: null, spriteOverride: null });
+        }
+      }
+      playerSpawn = { q: 0, r: Math.max(1, radius - 1) };
+      enemySpawn = { q: 0, r: -Math.max(1, radius - 1) };
+      updateStats();
+      draw();
+    }
+
+    function loadPresetStage1() {
+      pushUndo();
+      initBlank(4);
+      document.getElementById('inp-id').value = 1;
+      document.getElementById('inp-name').value = '星嵐浮嶼';
+      document.getElementById('inp-player-en').value = 60;
+      document.getElementById('inp-enemy-en').value = 60;
+      for (const t of tiles.values()) {
+        const { q, r } = t;
+        if (r === 0) {
+          if (q === 0) { t.terrain = 'bridge'; t.height = 2; }
+          else if (q === -2 || q === 2) { t.terrain = 'bridge'; t.height = 1; }
+          else { t.terrain = 'water'; t.height = 0; }
+        }
+        if (r <= -2 && q >= -1 && q <= 2) { t.terrain = 'stone'; t.height = r === -4 ? 3 : 2; }
+        if (r >= 2 && q >= -2 && q <= 1) { t.terrain = 'stone'; t.height = r === 4 ? 2 : 1; }
+        if ((q === -4 && r === 1) || (q === 4 && r === -1)) { t.terrain = 'cliff'; t.height = 3; }
+        if (['-2,1','-3,2','1,1','2,-1','3,-2','-1,-1','1,-2'].includes(keyOf(q,r))) {
+          t.terrain = 'forest'; t.height = (r === -2 || r === -1) ? 2 : 1;
+        }
+        if (q === -1 && r === 2) { t.terrain = 'shrine'; t.height = 2; t.nodeOwner = 'player'; }
+        else if (q === -2 && r === -1) { t.terrain = 'shrine'; t.height = 2; t.nodeOwner = null; }
+        else if (q === 2 && r === 1) { t.terrain = 'shrine'; t.height = 2; t.nodeOwner = null; }
+        else if (q === 2 && r === -2) { t.terrain = 'shrine'; t.height = 2; t.nodeOwner = 'enemy'; }
+      }
+      playerSpawn = { q: -1, r: 3 };
+      enemySpawn = { q: 1, r: -3 };
+      updateStats();
+      draw();
+    }
+
+    function loadPresetStage2() {
+      pushUndo();
+      initBlank(4);
+      document.getElementById('inp-id').value = 2;
+      document.getElementById('inp-name').value = '星泉高地';
+      document.getElementById('inp-player-en').value = 90;
+      document.getElementById('inp-enemy-en').value = 45;
+      for (const t of tiles.values()) {
+        const { q, r } = t;
+        const hash = Math.abs((q * 41 + r * 83 + 23) % 100);
+        if (r === 0) {
+          if (q === -1 || q === 0 || q === 1) { t.terrain = 'bridge'; t.height = 2; t.spriteOverride = 'energy_conduit'; }
+          else if (q === -3 || q === 3) { t.terrain = 'water'; t.height = 0; t.spriteOverride = 'deep_water'; }
+          else if (q === -4 || q === 4) { t.terrain = 'cliff'; t.height = 3; t.spriteOverride = 'force_barrier'; }
+          else { t.terrain = 'grass'; t.height = 2; t.spriteOverride = 'alien_roots'; }
+        }
+        if (r >= 1) {
+          t.height = r >= 3 ? 3 : 2;
+          if (q === 0 && r === 3) { t.terrain = 'stone'; t.spriteOverride = 'warp_pad'; }
+          else if (['-1,3','1,2','-2,2'].includes(keyOf(q,r))) { t.terrain = 'stone'; t.spriteOverride = 'gold_vein'; }
+          else if (r >= 2 && (q === 0 || q === -1)) { t.terrain = 'stone'; t.spriteOverride = 'ancient_runes'; }
+          else if (['-3,3','2,1'].includes(keyOf(q,r))) { t.terrain = 'forest'; t.spriteOverride = 'amber_crystals'; }
+          else if (q === -2 && r === 3) { t.terrain = 'grass'; t.spriteOverride = 'biolum_fungi'; }
+          else { t.terrain = 'grass'; t.spriteOverride = hash % 3 === 0 ? 'biolum_fungi' : 'ancient_runes'; }
+        }
+        if (r <= -1) {
+          t.height = 1;
+          if (q === 1 && r === -3) { t.terrain = 'stone'; t.spriteOverride = 'demonic_spires'; }
+          else if (r <= -2 && q >= -1 && q <= 2) { t.terrain = 'stone'; t.spriteOverride = hash % 2 === 0 ? 'scorched_ash' : 'corrupted_soil'; }
+          else if (['-2,-2','3,-2'].includes(keyOf(q,r))) { t.terrain = 'cliff'; t.height = 2; t.spriteOverride = 'demonic_spires'; }
+          else if (q === -1 && r === -1) { t.terrain = 'forest'; t.spriteOverride = 'alien_roots'; }
+          else { t.terrain = 'grass'; t.spriteOverride = hash % 3 === 0 ? 'corrupted_soil' : 'scorched_ash'; }
+        }
+        if (q === -1 && r === 2) { t.terrain = 'shrine'; t.height = 3; t.nodeOwner = 'player'; t.spriteOverride = null; }
+        else if (q === 1 && r === 1) { t.terrain = 'shrine'; t.height = 2; t.nodeOwner = 'player'; t.spriteOverride = null; }
+        else if (q === -2 && r === 0) { t.terrain = 'shrine'; t.height = 2; t.nodeOwner = null; t.spriteOverride = null; }
+        else if (q === 2 && r === -2) { t.terrain = 'shrine'; t.height = 1; t.nodeOwner = 'enemy'; t.spriteOverride = null; }
+      }
+      playerSpawn = { q: 0, r: 3 };
+      enemySpawn = { q: 1, r: -3 };
+      updateStats();
+      draw();
+    }
+
+    function applyBrush(tile) {
+      if (!tile) return;
+      if (brushMode === 'sprite') {
+        const meta = TILES_META.find((m) => m.key === brushSprite);
+        if (brushSprite === 'star_node') {
+          tile.terrain = 'shrine';
+          tile.spriteOverride = null;
+          if (tile.nodeOwner === undefined) tile.nodeOwner = null;
+        } else {
+          tile.terrain = meta.defaultTerrain;
+          tile.spriteOverride = meta.isBase ? null : meta.key;
+          if (meta.defaultTerrain !== 'shrine') tile.nodeOwner = null;
+        }
+      } else if (brushMode === 'terrain') {
+        tile.terrain = brushTerrain;
+        if (brushTerrain === 'shrine') tile.spriteOverride = null;
+        else if (tile.nodeOwner !== undefined) tile.nodeOwner = null;
+      } else if (brushMode === 'height') {
+        if (brushHeight === 'inc') tile.height = Math.min(3, tile.height + 1);
+        else if (brushHeight === 'dec') tile.height = Math.max(0, tile.height - 1);
+        else tile.height = Number(brushHeight);
+      } else if (brushMode === 'marker') {
+        if (brushMarker === 'node_neutral') { tile.terrain = 'shrine'; tile.nodeOwner = null; tile.spriteOverride = null; }
+        else if (brushMarker === 'node_player') { tile.terrain = 'shrine'; tile.nodeOwner = 'player'; tile.spriteOverride = null; }
+        else if (brushMarker === 'node_enemy') { tile.terrain = 'shrine'; tile.nodeOwner = 'enemy'; tile.spriteOverride = null; }
+        else if (brushMarker === 'spawn_player') { playerSpawn = { q: tile.q, r: tile.r }; }
+        else if (brushMarker === 'spawn_enemy') { enemySpawn = { q: tile.q, r: tile.r }; }
+      }
+      updateStats();
+      draw();
+    }
+
+    function updateStats() {
+      let nodes = 0, pN = 0, eN = 0;
+      for (const t of tiles.values()) {
+        if (t.terrain === 'shrine') {
+          nodes++;
+          if (t.nodeOwner === 'player') pN++;
+          else if (t.nodeOwner === 'enemy') eN++;
+        }
+      }
+      document.getElementById('map-stats').textContent = `格數 ${tiles.size} · 節點 ${nodes} (綠${pN}/紅${eN}/黃${nodes - pN - eN})`;
+    }
+
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function resetCamera() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const span = radius * 2 + 1.5;
+      zoom = Math.max(0.45, Math.min(1.25, Math.min(rect.width / (span * 82), (rect.height - 70) / (span * 58))));
+      camX = 0; camY = 0;
+      draw();
+    }
+
+    function sortedTiles() {
+      return Array.from(tiles.values()).sort((a, b) => a.r - b.r || a.q - b.q || a.height - b.height);
+    }
+
+    function screenToWorld(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (clientX - rect.left - rect.width * 0.5) / zoom - camX,
+        y: (clientY - rect.top - rect.height * 0.5) / zoom - camY,
+      };
+    }
+
+    function pickTile(clientX, clientY) {
+      const w = screenToWorld(clientX, clientY);
+      const list = sortedTiles();
+      for (let i = list.length - 1; i >= 0; i--) {
+        const t = list[i];
+        const p = axialToWorld(t.q, t.r, t.height);
+        if (pointInPoly(w.x, w.y, hexVertices(p.x, p.y))) return t;
+      }
+      return null;
+    }
+
+    function draw() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Background
+      if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+        const scale = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
+        const bw = bgImg.naturalWidth * scale;
+        const bh = bgImg.naturalHeight * scale;
+        ctx.drawImage(bgImg, (w - bw) / 2, (h - bh) / 2, bw, bh);
+      } else {
+        ctx.fillStyle = '#091124';
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.5);
+      ctx.scale(zoom, zoom);
+      ctx.translate(camX, camY);
+
+      const list = sortedTiles();
+      for (const t of list) {
+        const pos = axialToWorld(t.q, t.r, t.height);
+        const sprKey = t.terrain === 'shrine'
+          ? 'star_node'
+          : (t.spriteOverride || TERRAIN_TO_BASE_KEY[t.terrain] || 'stone');
+        const img = images.get(sprKey);
+
+        if (img && img.complete && img.naturalWidth > 0) {
+          const dw = 84;
+          const dh = dw * (img.naturalHeight / img.naturalWidth);
+          const ay = ANCHOR_Y[sprKey] ?? 0.51;
+          ctx.drawImage(img, pos.x - dw / 2, pos.y + 4 - dh * ay, dw, dh);
+        }
+
+        // Shrine ownership tint indicator
+        if (t.terrain === 'shrine') {
+          const col = t.nodeOwner === 'player' ? 'rgba(94,238,160,0.45)' : t.nodeOwner === 'enemy' ? 'rgba(255,107,107,0.45)' : 'rgba(255,224,102,0.45)';
+          const v = hexVertices(pos.x, pos.y, HEX_RX - 3, HEX_RY - 2);
+          ctx.beginPath();
+          v.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+        }
+
+        if (showGrid || hoverKey === keyOf(t.q, t.r)) {
+          const v = hexVertices(pos.x, pos.y, HEX_RX - 1, HEX_RY - 1);
+          ctx.beginPath();
+          v.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+          ctx.closePath();
+          ctx.lineWidth = hoverKey === keyOf(t.q, t.r) ? 2.4 : 1;
+          ctx.strokeStyle = hoverKey === keyOf(t.q, t.r) ? '#fef08a' : 'rgba(186,230,253,0.42)';
+          ctx.stroke();
+        }
+
+        // Spawn badges
+        if (t.q === playerSpawn.q && t.r === playerSpawn.r) {
+          ctx.fillStyle = 'rgba(14,165,233,0.92)';
+          ctx.beginPath(); ctx.roundRect(pos.x - 24, pos.y - 26, 48, 18, 9); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('👑 主角', pos.x, pos.y - 13);
+        }
+        if (t.q === enemySpawn.q && t.r === enemySpawn.r) {
+          ctx.fillStyle = 'rgba(225,29,72,0.92)';
+          ctx.beginPath(); ctx.roundRect(pos.x - 24, pos.y - 26, 48, 18, 9); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('☠ 敵將', pos.x, pos.y - 13);
+        }
+
+        // Coords / Height overlays
+        ctx.textAlign = 'center';
+        if (showCoords) {
+          ctx.font = 'bold 9px monospace';
+          ctx.strokeStyle = '#050b16'; ctx.lineWidth = 3;
+          const label = `${t.q},${t.r}`;
+          ctx.strokeText(label, pos.x, pos.y + 3);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(label, pos.x, pos.y + 3);
+        }
+        if (showHeight) {
+          ctx.font = 'bold 9px monospace';
+          ctx.strokeStyle = '#050b16'; ctx.lineWidth = 2.5;
+          const hl = `H${t.height}`;
+          ctx.strokeText(hl, pos.x, pos.y + 14);
+          ctx.fillStyle = t.height >= 3 ? '#fde047' : t.height === 0 ? '#7dd3fc' : '#cbd5e1';
+          ctx.fillText(hl, pos.x, pos.y + 14);
+        }
+      }
+      ctx.restore();
+    }
+
+    // === BUILD PALETTES ===
+    function buildPalettes() {
+      const sp = document.getElementById('sprite-palette');
+      TILES_META.forEach((m) => {
+        const b = document.createElement('button');
+        b.className = 'tile-btn' + (m.key === brushSprite ? ' active' : '');
+        b.dataset.key = m.key;
+        b.innerHTML = `<img src="./assets/tiles/hex_${m.key}.png" alt="${m.label}" /><span>${m.label}</span>`;
+        b.onclick = () => {
+          brushSprite = m.key;
+          brushMode = 'sprite';
+          document.querySelectorAll('#sprite-palette .tile-btn').forEach((x) => x.classList.toggle('active', x === b));
+          document.getElementById('active-brush-label').textContent = `貼圖：${m.label}`;
+        };
+        sp.appendChild(b);
+      });
+
+      const tp = document.getElementById('terrain-palette');
+      TERRAIN_INFO.forEach((m) => {
+        const b = document.createElement('button');
+        b.className = 'chip-btn' + (m.id === brushTerrain ? ' active' : '');
+        b.innerHTML = `<span>${m.label}</span><small>${m.desc}</small>`;
+        b.onclick = () => {
+          brushTerrain = m.id;
+          brushMode = 'terrain';
+          document.querySelectorAll('#terrain-palette .chip-btn').forEach((x) => x.classList.toggle('active', x === b));
+          document.getElementById('active-brush-label').textContent = `屬性：${m.id}`;
+        };
+        tp.appendChild(b);
+      });
+
+      const hp = document.getElementById('height-palette');
+      HEIGHT_INFO.forEach((m) => {
+        const b = document.createElement('button');
+        b.className = 'chip-btn' + (m.id === brushHeight ? ' active' : '');
+        b.innerHTML = `<span>${m.label}</span><small>${m.desc}</small>`;
+        b.onclick = () => {
+          brushHeight = m.id;
+          brushMode = 'height';
+          document.querySelectorAll('#height-palette .chip-btn').forEach((x) => x.classList.toggle('active', x === b));
+          document.getElementById('active-brush-label').textContent = `高度：${m.label}`;
+        };
+        hp.appendChild(b);
+      });
+
+      const mp = document.getElementById('marker-palette');
+      MARKER_INFO.forEach((m) => {
+        const b = document.createElement('button');
+        b.className = 'chip-btn' + (m.id === brushMarker ? ' active' : '');
+        b.innerHTML = `<span>${m.label}</span><small>${m.desc}</small>`;
+        b.onclick = () => {
+          brushMarker = m.id;
+          brushMode = 'marker';
+          document.querySelectorAll('#marker-palette .chip-btn').forEach((x) => x.classList.toggle('active', x === b));
+          document.getElementById('active-brush-label').textContent = `${m.label}`;
+        };
+        mp.appendChild(b);
+      });
+
+      document.querySelectorAll('.tab').forEach((tab) => {
+        tab.onclick = () => {
+          const target = tab.dataset.tab;
+          brushMode = target;
+          document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === tab));
+          ['sprite', 'terrain', 'height', 'marker'].forEach((id) => {
+            document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== target);
+          });
+        };
+      });
+    }
+
+    // === EXPORT / IMPORT ===
+    function buildExportObject() {
+      return {
+        id: Number(document.getElementById('inp-id').value) || 3,
+        name: document.getElementById('inp-name').value.trim() || '自訂星域',
+        radius,
+        playerStartEn: Number(document.getElementById('inp-player-en').value) || 60,
+        enemyStartEn: Number(document.getElementById('inp-enemy-en').value) || 60,
+        playerSpawn,
+        enemySpawn,
+        tiles: sortedTiles().map((t) => {
+          const obj = { q: t.q, r: t.r, terrain: t.terrain, height: t.height };
+          if (t.terrain === 'shrine') obj.nodeOwner = t.nodeOwner ?? null;
+          if (t.spriteOverride && t.terrain !== 'shrine') obj.spriteOverride = t.spriteOverride;
+          return obj;
+        }),
+      };
+    }
+
+    function buildTsCode(cfg) {
+      const lines = cfg.tiles.map((t) => {
+        const parts = [`q: ${t.q}`, `r: ${t.r}`, `terrain: '${t.terrain}'`, `height: ${t.height}`];
+        if (t.terrain === 'shrine') parts.push(`nodeOwner: ${t.nodeOwner ? `'${t.nodeOwner}'` : 'null'}`);
+        if (t.spriteOverride) parts.push(`spriteOverride: '${t.spriteOverride}'`);
+        parts.push(`decorSeed: ${Math.abs((t.q * 37 + t.r * 91 + 17) % 100)}`);
+        return `    { ${parts.join(', ')} },`;
+      }).join('\n');
+      return `import { Tile, Unit } from './types';
+import { coordKey } from './hex';
+import { createUnit, ENEMY_TEMPLATES, PLAYER_TEMPLATES } from './stage1';
+import type { StageConfig } from './stage2';
+
+export function buildStage${cfg.id}(): StageConfig {
+  const raw: Tile[] = [
+${lines}
+  ];
+  const tiles = new Map<string, Tile>();
+  for (const t of raw) tiles.set(coordKey(t.q, t.r), t);
+
+  const units: Unit[] = [
+    createUnit(PLAYER_TEMPLATES.commander, ${cfg.playerSpawn.q}, ${cfg.playerSpawn.r}, 1, 0),
+    createUnit(ENEMY_TEMPLATES.boss, ${cfg.enemySpawn.q}, ${cfg.enemySpawn.r}, -1, 25),
+  ];
+
+  return {
+    id: ${cfg.id},
+    name: '${cfg.name}',
+    subtitle: 'SECTOR 0${cfg.id}',
+    playerStartEn: ${cfg.playerStartEn},
+    enemyStartEn: ${cfg.enemyStartEn},
+    tiles,
+    units,
+  };
+}
+`;
+    }
+
+    const modal = document.getElementById('io-modal');
+    const ioTitle = document.getElementById('io-title');
+    const ioText = document.getElementById('io-text');
+    const ioApply = document.getElementById('io-apply');
+    const ioCopy = document.getElementById('io-copy');
+    const ioDownload = document.getElementById('io-download');
+    let currentDownloadName = 'stage.json';
+
+    function openModal(title, content, isImport = false, filename = 'stage.json') {
+      ioTitle.textContent = title;
+      ioText.value = content;
+      currentDownloadName = filename;
+      ioApply.classList.toggle('hidden', !isImport);
+      ioCopy.classList.toggle('hidden', isImport);
+      ioDownload.classList.toggle('hidden', isImport);
+      modal.classList.remove('hidden');
+    }
+
+    document.getElementById('btn-export-json').onclick = () => {
+      const cfg = buildExportObject();
+      openModal(`匯出 JSON — 第 ${cfg.id} 關《${cfg.name}》`, JSON.stringify(cfg, null, 2), false, `stage${cfg.id}.json`);
+    };
+    document.getElementById('btn-export-ts').onclick = () => {
+      const cfg = buildExportObject();
+      openModal(`匯出 TypeScript — stage${cfg.id}.ts`, buildTsCode(cfg), false, `stage${cfg.id}.ts`);
+    };
+    document.getElementById('btn-import').onclick = () => {
+      openModal('貼上 JSON 匯入地圖', '', true);
+    };
+    document.getElementById('io-close').onclick = () => modal.classList.add('hidden');
+    ioCopy.onclick = async () => {
+      await navigator.clipboard.writeText(ioText.value);
+      ioCopy.textContent = '已複製！';
+      setTimeout(() => (ioCopy.textContent = '複製到剪貼簿'), 1200);
+    };
+    ioDownload.onclick = () => {
+      const blob = new Blob([ioText.value], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = currentDownloadName;
+      a.click();
+    };
+    ioApply.onclick = () => {
+      try {
+        const cfg = JSON.parse(ioText.value);
+        pushUndo();
+        if (cfg.id) document.getElementById('inp-id').value = cfg.id;
+        if (cfg.name) document.getElementById('inp-name').value = cfg.name;
+        if (cfg.playerStartEn !== undefined) document.getElementById('inp-player-en').value = cfg.playerStartEn;
+        if (cfg.enemyStartEn !== undefined) document.getElementById('inp-enemy-en').value = cfg.enemyStartEn;
+        radius = cfg.radius || 4;
+        document.getElementById('inp-radius').value = String(radius);
+        tiles.clear();
+        for (const t of cfg.tiles) tiles.set(keyOf(t.q, t.r), t);
+        if (cfg.playerSpawn) playerSpawn = cfg.playerSpawn;
+        if (cfg.enemySpawn) enemySpawn = cfg.enemySpawn;
+        updateStats();
+        resetCamera();
+        modal.classList.add('hidden');
+      } catch (e) {
+        alert('JSON 格式有誤：' + e.message);
+      }
+    };
+
+    // === EVENTS ===
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      if (e.button === 2 || e.button === 1 || panMode) {
+        panning = true;
+        lastPtr = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      const t = pickTile(e.clientX, e.clientY);
+      if (t) {
+        pushUndo();
+        painting = true;
+        applyBrush(t);
+      }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (panning) {
+        camX += (e.clientX - lastPtr.x) / zoom;
+        camY += (e.clientY - lastPtr.y) / zoom;
+        lastPtr = { x: e.clientX, y: e.clientY };
+        draw();
+        return;
+      }
+      const t = pickTile(e.clientX, e.clientY);
+      const nk = t ? keyOf(t.q, t.r) : null;
+      if (nk !== hoverKey) {
+        hoverKey = nk;
+        if (t) {
+          document.getElementById('hover-info').textContent =
+            `(${t.q}, ${t.r}) · ${t.terrain} · H${t.height}` +
+            (t.spriteOverride ? ` · ${t.spriteOverride}` : '') +
+            (t.terrain === 'shrine' ? ` · ${t.nodeOwner ?? '中立'}` : '');
+          if (painting) applyBrush(t);
+        }
+        draw();
+      }
+    });
+    window.addEventListener('pointerup', () => { painting = false; panning = false; });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoom = Math.max(0.38, Math.min(2.2, zoom + (e.deltaY > 0 ? -0.1 : 0.1)));
+      draw();
+    }, { passive: false });
+
+    document.getElementById('btn-undo').onclick = () => { if (undoStack.length) restore(undoStack.pop()); };
+    document.getElementById('btn-center').onclick = resetCamera;
+    document.getElementById('btn-pan-mode').onclick = (e) => {
+      panMode = !panMode;
+      e.target.classList.toggle('active', panMode);
+      canvas.style.cursor = panMode ? 'grab' : 'crosshair';
+    };
+    document.getElementById('tog-coords').onclick = (e) => { showCoords = !showCoords; e.target.classList.toggle('active', showCoords); draw(); };
+    document.getElementById('tog-height').onclick = (e) => { showHeight = !showHeight; e.target.classList.toggle('active', showHeight); draw(); };
+    document.getElementById('tog-grid').onclick = (e) => { showGrid = !showGrid; e.target.classList.toggle('active', showGrid); draw(); };
+    document.getElementById('btn-preset-blank').onclick = () => { pushUndo(); initBlank(Number(document.getElementById('inp-radius').value)); };
+    document.getElementById('btn-preset-s1').onclick = loadPresetStage1;
+    document.getElementById('btn-preset-s2').onclick = loadPresetStage2;
+    document.getElementById('inp-radius').onchange = (e) => { pushUndo(); initBlank(Number(e.target.value)); resetCamera(); };
+    document.getElementById('btn-toggle-sidebar').onclick = () => document.getElementById('sidebar').classList.toggle('open');
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (undoStack.length) restore(undoStack.pop());
+      }
+    });
+    window.addEventListener('resize', resize);
+
+    // === BOOT ===
+    buildPalettes();
+    preloadImages();
+    loadPresetStage2();
+    resize();
+    resetCamera();
+  </script>
+</body>
+</html>
