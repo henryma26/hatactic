@@ -240,24 +240,39 @@ export class TacticsEngine {
 
   public resetCamera(): void {
     const isPortrait = this.viewH > this.viewW;
+    let minX = -320, maxX = 320, minY = -220, maxY = 220;
+    if (this.sortedTiles.length > 0) {
+      minX = Infinity; maxX = -Infinity; minY = Infinity; maxY = -Infinity;
+      for (const t of this.sortedTiles) {
+        const p = axialToWorld(t.q, t.r, t.height);
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      minX -= 70; maxX += 70; minY -= 85; maxY += 70;
+    }
+    const worldW = Math.max(260, maxX - minX);
+    const worldH = Math.max(220, maxY - minY);
+    const centerX = (minX + maxX) * 0.5;
+    const centerY = (minY + maxY) * 0.5;
+
     if (isPortrait) {
-      // Nudge island into center playfield between top timeline strip and bottom thumb dock
       const usableH = Math.max(220, this.viewH - 270);
-      const fitW = (this.viewW - 20) / 740;
-      const fitH = usableH / 520;
-      this.zoom = Math.max(0.42, Math.min(1.18, Math.min(fitW, fitH)));
-      this.camX = 0;
-      this.camY = -18;
+      const fitW = (this.viewW - 20) / worldW;
+      const fitH = usableH / worldH;
+      this.zoom = Math.max(0.32, Math.min(1.25, Math.min(fitW, fitH)));
+      this.camX = -centerX;
+      this.camY = -centerY - 14;
     } else {
-      // Landscape: offset slightly right to balance the left vertical timeline rail
       const isCompact = this.viewW <= 1024;
       const usableW = Math.max(320, this.viewW - (isCompact ? 132 : 150));
       const usableH = Math.max(200, this.viewH - (isCompact ? 120 : 165));
-      const fitW = usableW / 740;
-      const fitH = usableH / 520;
-      this.zoom = Math.max(0.42, Math.min(1.25, Math.min(fitW, fitH)));
-      this.camX = isCompact ? 34 : 26;
-      this.camY = -4;
+      const fitW = usableW / worldW;
+      const fitH = usableH / worldH;
+      this.zoom = Math.max(0.32, Math.min(1.28, Math.min(fitW, fitH)));
+      this.camX = -centerX + (isCompact ? 34 : 26);
+      this.camY = -centerY - 4;
     }
     this.lastPortrait = isPortrait;
   }
@@ -323,7 +338,7 @@ export class TacticsEngine {
       const nq = commander.q + d.q;
       const nr = commander.r + d.r;
       const t = this.tiles.get(coordKey(nq, nr));
-      if (!t || !TERRAIN_META[t.terrain].passable) continue;
+      if (!t || !TERRAIN_META[t.terrain].passable || t.decor) continue;
       if (this.getUnitAt(nq, nr)) continue;
       res.push(coordKey(nq, nr));
     }

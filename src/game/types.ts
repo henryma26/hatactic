@@ -32,6 +32,8 @@ export interface Tile {
   decorSeed: number;
   /** Optional key from FUTURE_STAGE_TILES for Stage 02+ visual theming */
   spriteOverride?: string;
+  /** Decorative-only tile: renders visually but cannot be stood on or deployed onto */
+  decor?: boolean;
 }
 
 export interface UnitTemplate {

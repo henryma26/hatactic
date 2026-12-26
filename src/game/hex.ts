@@ -103,7 +103,7 @@ export function computeReachableTiles(
       if (!nextTile) continue;
 
       const meta = TERRAIN_META[nextTile.terrain];
-      if (!meta.passable && !unit.flying) continue;
+      if ((!meta.passable || nextTile.decor) && !unit.flying) continue;
 
       const heightDiff = Math.abs(nextTile.height - curTile.height);
       if (heightDiff > 1 && !unit.flying) continue;

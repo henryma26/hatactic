@@ -293,6 +293,8 @@
       </div>
       <div class="hdr-actions">
         <button id="btn-undo" class="btn" title="還原上一步 (Ctrl+Z)">↩ 還原</button>
+        <button id="btn-add-mode" class="btn" title="點擊空白處自由新增六角格">＋ 加格</button>
+        <button id="btn-erase-mode" class="btn danger" title="點擊刪除六角格">✕ 刪格</button>
         <button id="btn-pan-mode" class="btn" title="切換拖曳平移鏡頭">✋ 移鏡</button>
         <button id="btn-center" class="btn">⌖ 置中</button>
         <button id="btn-import" class="btn">匯入 JSON</button>
@@ -313,6 +315,8 @@
           <div class="field">
             <label>地圖半徑</label>
             <select id="inp-radius">
+              <option value="1">超小 1 (7 格)</option>
+              <option value="2">小型 2 (19 格)</option>
               <option value="3">半徑 3 (37 格)</option>
               <option value="4" selected>半徑 4 (61 格)</option>
               <option value="5">半徑 5 (91 格)</option>
@@ -334,9 +338,9 @@
       </div>
 
       <div class="section">
-        <div class="sec-title">快速範本</div>
+        <div class="sec-title">快速範本（可用 ＋加格/✕刪格 自由改形）</div>
         <div class="preset-row">
-          <button class="btn" id="btn-preset-blank">空白草地</button>
+          <button class="btn" id="btn-preset-blank">空白範本</button>
           <button class="btn" id="btn-preset-s1">第 1 關</button>
           <button class="btn" id="btn-preset-s2">第 2 關</button>
         </div>
@@ -462,6 +466,8 @@
       { id: 'node_enemy', label: '紅 · 敵方節點', desc: 'shrine (enemy)' },
       { id: 'spawn_player', label: '👑 主角出生點', desc: '陸離 (WT 0)' },
       { id: 'spawn_enemy', label: '☠ 敵將出生點', desc: '骸曜 (WT 25)' },
+      { id: 'decor_on', label: '🚫 設為擺設格', desc: '不可站立/部署 (decor)' },
+      { id: 'decor_off', label: '✓ 取消擺設格', desc: '恢復可通行' },
     ];
 
     const TERRAIN_TO_BASE_KEY = {
@@ -526,6 +532,27 @@
         y: HEX_RY * 1.66 * (r + q * 0.5) - h * HEIGHT_STEP,
       };
     }
+
+    // Inverse axial rounding (assumes H1 base plane for adding new tiles in empty space)
+    function worldToAxial(wx, wy) {
+      const yAdj = wy + HEIGHT_STEP; // align with default H1 plane
+      const qf = wx / (HEX_RX * 1.56);
+      const rf = yAdj / (HEX_RY * 1.66) - qf * 0.5;
+      const sf = -qf - rf;
+      let q = Math.round(qf);
+      let r = Math.round(rf);
+      let s = Math.round(sf);
+      const dq = Math.abs(q - qf);
+      const dr = Math.abs(r - rf);
+      const ds = Math.abs(s - sf);
+      if (dq > dr && dq > ds) q = -r - s;
+      else if (dr > ds) r = -q - s;
+      return { q, r };
+    }
+
+    let addMode = false;
+    let eraseMode = false;
+    let ghostAxial = null;
 
     function hexVertices(cx, cy, rx = HEX_RX, ry = HEX_RY) {
       const pts = [];
@@ -699,26 +726,29 @@
         else if (brushHeight === 'dec') tile.height = Math.max(0, tile.height - 1);
         else tile.height = Number(brushHeight);
       } else if (brushMode === 'marker') {
-        if (brushMarker === 'node_neutral') { tile.terrain = 'shrine'; tile.nodeOwner = null; tile.spriteOverride = null; }
-        else if (brushMarker === 'node_player') { tile.terrain = 'shrine'; tile.nodeOwner = 'player'; tile.spriteOverride = null; }
-        else if (brushMarker === 'node_enemy') { tile.terrain = 'shrine'; tile.nodeOwner = 'enemy'; tile.spriteOverride = null; }
+        if (brushMarker === 'node_neutral') { tile.terrain = 'shrine'; tile.nodeOwner = null; tile.spriteOverride = null; tile.decor = false; }
+        else if (brushMarker === 'node_player') { tile.terrain = 'shrine'; tile.nodeOwner = 'player'; tile.spriteOverride = null; tile.decor = false; }
+        else if (brushMarker === 'node_enemy') { tile.terrain = 'shrine'; tile.nodeOwner = 'enemy'; tile.spriteOverride = null; tile.decor = false; }
         else if (brushMarker === 'spawn_player') { playerSpawn = { q: tile.q, r: tile.r }; }
         else if (brushMarker === 'spawn_enemy') { enemySpawn = { q: tile.q, r: tile.r }; }
+        else if (brushMarker === 'decor_on') { tile.decor = true; }
+        else if (brushMarker === 'decor_off') { tile.decor = false; }
       }
       updateStats();
       draw();
     }
 
     function updateStats() {
-      let nodes = 0, pN = 0, eN = 0;
+      let nodes = 0, pN = 0, eN = 0, decors = 0;
       for (const t of tiles.values()) {
+        if (t.decor) decors++;
         if (t.terrain === 'shrine') {
           nodes++;
           if (t.nodeOwner === 'player') pN++;
           else if (t.nodeOwner === 'enemy') eN++;
         }
       }
-      document.getElementById('map-stats').textContent = `格數 ${tiles.size} · 節點 ${nodes} (綠${pN}/紅${eN}/黃${nodes - pN - eN})`;
+      document.getElementById('map-stats').textContent = `格數 ${tiles.size} · 擺設 ${decors} · 節點 ${nodes} (綠${pN}/紅${eN}/黃${nodes - pN - eN})`;
     }
 
     function resize() {
@@ -818,6 +848,14 @@
           ctx.stroke();
         }
 
+        // Decor-only badge
+        if (t.decor) {
+          ctx.fillStyle = 'rgba(168,85,247,0.92)';
+          ctx.beginPath(); ctx.roundRect(pos.x - 16, pos.y - 26, 32, 16, 8); ctx.fill();
+          ctx.fillStyle = '#faf5ff'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('飾·禁', pos.x, pos.y - 15);
+        }
+
         // Spawn badges
         if (t.q === playerSpawn.q && t.r === playerSpawn.r) {
           ctx.fillStyle = 'rgba(14,165,233,0.92)';
@@ -850,6 +888,24 @@
           ctx.fillStyle = t.height >= 3 ? '#fde047' : t.height === 0 ? '#7dd3fc' : '#cbd5e1';
           ctx.fillText(hl, pos.x, pos.y + 14);
         }
+      }
+
+      // Ghost hex preview when adding new tiles in empty space
+      if (addMode && ghostAxial && !tiles.has(keyOf(ghostAxial.q, ghostAxial.r))) {
+        const gp = axialToWorld(ghostAxial.q, ghostAxial.r, 1);
+        const gv = hexVertices(gp.x, gp.y, HEX_RX - 2, HEX_RY - 1);
+        ctx.beginPath();
+        gv.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(56,189,248,0.22)';
+        ctx.fill();
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#5eead4';
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(`+${ghostAxial.q},${ghostAxial.r}`, gp.x, gp.y + 4);
       }
       ctx.restore();
     }
@@ -939,6 +995,7 @@
           const obj = { q: t.q, r: t.r, terrain: t.terrain, height: t.height };
           if (t.terrain === 'shrine') obj.nodeOwner = t.nodeOwner ?? null;
           if (t.spriteOverride && t.terrain !== 'shrine') obj.spriteOverride = t.spriteOverride;
+          if (t.decor) obj.decor = true;
           return obj;
         }),
       };
@@ -949,6 +1006,7 @@
         const parts = [`q: ${t.q}`, `r: ${t.r}`, `terrain: '${t.terrain}'`, `height: ${t.height}`];
         if (t.terrain === 'shrine') parts.push(`nodeOwner: ${t.nodeOwner ? `'${t.nodeOwner}'` : 'null'}`);
         if (t.spriteOverride) parts.push(`spriteOverride: '${t.spriteOverride}'`);
+        if (t.decor) parts.push(`decor: true`);
         parts.push(`decorSeed: ${Math.abs((t.q * 37 + t.r * 91 + 17) % 100)}`);
         return `    { ${parts.join(', ')} },`;
       }).join('\n');
@@ -1055,6 +1113,33 @@ ${lines}
         lastPtr = { x: e.clientX, y: e.clientY };
         return;
       }
+      if (eraseMode) {
+        const t = pickTile(e.clientX, e.clientY);
+        if (t && tiles.size > 1) {
+          pushUndo();
+          painting = true;
+          tiles.delete(keyOf(t.q, t.r));
+          updateStats();
+          draw();
+        }
+        return;
+      }
+      if (addMode) {
+        const w = screenToWorld(e.clientX, e.clientY);
+        const ax = worldToAxial(w.x, w.y);
+        const k = keyOf(ax.q, ax.r);
+        if (!tiles.has(k)) {
+          pushUndo();
+          const newTile = { q: ax.q, r: ax.r, terrain: 'grass', height: 1, nodeOwner: null, spriteOverride: null };
+          tiles.set(k, newTile);
+          applyBrush(newTile);
+        } else {
+          pushUndo();
+          applyBrush(tiles.get(k));
+        }
+        painting = true;
+        return;
+      }
       const t = pickTile(e.clientX, e.clientY);
       if (t) {
         pushUndo();
@@ -1070,6 +1155,27 @@ ${lines}
         draw();
         return;
       }
+      if (addMode) {
+        const w = screenToWorld(e.clientX, e.clientY);
+        const ax = worldToAxial(w.x, w.y);
+        const changed = !ghostAxial || ghostAxial.q !== ax.q || ghostAxial.r !== ax.r;
+        ghostAxial = ax;
+        if (changed) {
+          const k = keyOf(ax.q, ax.r);
+          if (painting && !tiles.has(k)) {
+            const newTile = { q: ax.q, r: ax.r, terrain: 'grass', height: 1, nodeOwner: null, spriteOverride: null };
+            tiles.set(k, newTile);
+            applyBrush(newTile);
+          } else {
+            document.getElementById('hover-info').textContent = tiles.has(k)
+              ? `(${ax.q}, ${ax.r}) 已有格仔`
+              : `點擊新增六角格 (${ax.q}, ${ax.r})`;
+            draw();
+          }
+        }
+        return;
+      }
+      ghostAxial = null;
       const t = pickTile(e.clientX, e.clientY);
       const nk = t ? keyOf(t.q, t.r) : null;
       if (nk !== hoverKey) {
@@ -1078,8 +1184,16 @@ ${lines}
           document.getElementById('hover-info').textContent =
             `(${t.q}, ${t.r}) · ${t.terrain} · H${t.height}` +
             (t.spriteOverride ? ` · ${t.spriteOverride}` : '') +
+            (t.decor ? ` · 擺設禁行` : '') +
             (t.terrain === 'shrine' ? ` · ${t.nodeOwner ?? '中立'}` : '');
-          if (painting) applyBrush(t);
+          if (painting) {
+            if (eraseMode && tiles.size > 1) {
+              tiles.delete(nk);
+              updateStats();
+            } else if (!eraseMode) {
+              applyBrush(t);
+            }
+          }
         }
         draw();
       }
@@ -1087,16 +1201,39 @@ ${lines}
     window.addEventListener('pointerup', () => { painting = false; panning = false; });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      zoom = Math.max(0.38, Math.min(2.2, zoom + (e.deltaY > 0 ? -0.1 : 0.1)));
+      zoom = Math.max(0.32, Math.min(2.2, zoom + (e.deltaY > 0 ? -0.1 : 0.1)));
       draw();
     }, { passive: false });
 
+    function syncTopModeButtons() {
+      document.getElementById('btn-add-mode').classList.toggle('active', addMode);
+      document.getElementById('btn-erase-mode').classList.toggle('active', eraseMode);
+      document.getElementById('btn-pan-mode').classList.toggle('active', panMode);
+      canvas.style.cursor = panMode ? 'grab' : (eraseMode ? 'not-allowed' : (addMode ? 'cell' : 'crosshair'));
+    }
+
     document.getElementById('btn-undo').onclick = () => { if (undoStack.length) restore(undoStack.pop()); };
     document.getElementById('btn-center').onclick = resetCamera;
-    document.getElementById('btn-pan-mode').onclick = (e) => {
+    document.getElementById('btn-add-mode').onclick = () => {
+      addMode = !addMode;
+      if (addMode) { eraseMode = false; panMode = false; }
+      ghostAxial = null;
+      syncTopModeButtons();
+      draw();
+    };
+    document.getElementById('btn-erase-mode').onclick = () => {
+      eraseMode = !eraseMode;
+      if (eraseMode) { addMode = false; panMode = false; }
+      ghostAxial = null;
+      syncTopModeButtons();
+      draw();
+    };
+    document.getElementById('btn-pan-mode').onclick = () => {
       panMode = !panMode;
-      e.target.classList.toggle('active', panMode);
-      canvas.style.cursor = panMode ? 'grab' : 'crosshair';
+      if (panMode) { addMode = false; eraseMode = false; }
+      ghostAxial = null;
+      syncTopModeButtons();
+      draw();
     };
     document.getElementById('tog-coords').onclick = (e) => { showCoords = !showCoords; e.target.classList.toggle('active', showCoords); draw(); };
     document.getElementById('tog-height').onclick = (e) => { showHeight = !showHeight; e.target.classList.toggle('active', showHeight); draw(); };
