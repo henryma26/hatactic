@@ -626,15 +626,69 @@ export class SpaceTacticsRenderer {
         isLit = false;
       }
 
+      if (tile.terrain === 'shrine') {
+        const nodeGlow =
+          tile.nodeOwner === 'player'
+            ? 0x4ade80 // Player: vivid green
+            : tile.nodeOwner === 'enemy'
+              ? 0xf87171 // Enemy: vivid red
+              : 0xfde047; // Uncaptured: vivid yellow
+        const nodeCore =
+          tile.nodeOwner === 'player'
+            ? 0xbbffdd
+            : tile.nodeOwner === 'enemy'
+              ? 0xffd5d5
+              : 0xfef9c3;
+
+        const breath = 0.5 + 0.5 * Math.sin(clock * 3.1 + tile.decorSeed * 0.35);
+        const dimMul = isLit ? 1 : 0.62;
+
+        // 1. Soft hexagonal ambient glow across the node surface (no harsh circle ring!)
+        const outerHex = getHexVertices(pos.x, pos.y, HEX_RADIUS_X + 2, HEX_RADIUS_Y + 2);
+        const oPts: number[] = [];
+        for (const v of outerHex) oPts.push(v.x, v.y);
+        this.tileAnimGfx
+          .poly(oPts)
+          .fill({ color: nodeGlow, alpha: (0.11 + breath * 0.1) * dimMul });
+
+        // 2. Central glowing star pool
+        this.tileAnimGfx
+          .ellipse(pos.x, pos.y - 2, 22 + breath * 4, 11 + breath * 2)
+          .fill({ color: nodeGlow, alpha: (0.2 + breath * 0.14) * dimMul })
+          .ellipse(pos.x, pos.y - 2, 10 + breath * 2, 5 + breath * 1)
+          .fill({ color: nodeCore, alpha: (0.34 + breath * 0.22) * dimMul });
+
+        // 3. Soft tapering vertical light beacon rising from the pedestal
+        const beamH = 52 + breath * 14;
+        this.tileAnimGfx
+          .poly([pos.x - 14, pos.y - 2, pos.x + 14, pos.y - 2, pos.x + 5, pos.y - beamH, pos.x - 5, pos.y - beamH])
+          .fill({ color: nodeGlow, alpha: (0.13 + breath * 0.09) * dimMul })
+          .poly([pos.x - 6, pos.y - 2, pos.x + 6, pos.y - 2, pos.x + 1.5, pos.y - beamH * 0.9, pos.x - 1.5, pos.y - beamH * 0.9])
+          .fill({ color: nodeCore, alpha: (0.22 + breath * 0.14) * dimMul });
+
+        // 4. Two gentle rising energy sparks inside the beacon
+        for (let i = 0; i < 2; i++) {
+          const phase = (clock * 0.55 + tile.decorSeed * 0.17 + i * 0.5) % 1;
+          const sy = pos.y - 4 - phase * 48;
+          const sx = pos.x + Math.sin(clock * 2.8 + i * 3.1 + tile.decorSeed) * 6;
+          const sa = Math.sin(phase * Math.PI) * 0.85 * dimMul;
+          this.tileAnimGfx
+            .circle(sx, sy, 2.1)
+            .fill({ color: nodeGlow, alpha: sa * 0.65 })
+            .circle(sx, sy, 1.0)
+            .fill({ color: 0xffffff, alpha: sa });
+        }
+      }
+
       if (tileSpr) {
         let targetTint = isLit ? 0xffffff : 0x3f495e;
         if (tile.terrain === 'shrine') {
           if (tile.nodeOwner === 'player') {
-            targetTint = isLit ? 0x5eeea0 : 0x20573a; // Player owned: green
+            targetTint = isLit ? 0x5eeea0 : 0x2d6e4c; // Player owned: green
           } else if (tile.nodeOwner === 'enemy') {
-            targetTint = isLit ? 0xff6b6b : 0x5e2626; // Enemy owned: red
+            targetTint = isLit ? 0xff6b6b : 0x733232; // Enemy owned: red
           } else {
-            targetTint = isLit ? 0xffe066 : 0x5e5222; // Uncaptured: yellow
+            targetTint = isLit ? 0xffe066 : 0x73642a; // Uncaptured: yellow
           }
         }
         if (tileSpr.tint !== targetTint) tileSpr.tint = targetTint;
