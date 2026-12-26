@@ -224,7 +224,8 @@ body {
   z-index: 10;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 6px;
   padding: 12px;
 }
 
@@ -523,6 +524,7 @@ body {
 
 /* Bottom HUD */
 .hud-bottom {
+  margin-top: auto;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -1093,16 +1095,17 @@ body {
 /* === WT Action Timeline Bar (Vertical Left Info Rail) === */
 .timeline-bar {
   pointer-events: auto;
-  position: absolute;
-  left: 10px;
-  top: 58px;
+  position: relative;
+  align-self: flex-start;
   z-index: 12;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 5px;
   width: 124px;
-  max-height: calc(100dvh - 250px);
+  flex-shrink: 1;
+  min-height: 0;
+  max-height: 55dvh;
   padding: 7px 6px;
   background: rgba(9, 17, 36, 0.8);
   border: 1px solid rgba(125, 211, 252, 0.36);
@@ -1232,10 +1235,8 @@ body {
     font-size: 11px;
   }
   .timeline-bar {
-    left: max(8px, env(safe-area-inset-left));
-    top: 42px;
     width: 112px;
-    max-height: calc(100dvh - 142px);
+    max-height: calc(100dvh - 150px);
     padding: 5px 4px;
     gap: 4px;
   }
@@ -1342,12 +1343,11 @@ body {
     padding: 4px 7px;
     font-size: 11px;
   }
-  /* Horizontal scrollable WT queue right below the top bar — zero overlap with map! */
+  /* Horizontal scrollable WT queue right below the top bar — zero overlap regardless of wrapping! */
   .timeline-bar {
-    left: max(8px, env(safe-area-inset-left));
-    right: max(8px, env(safe-area-inset-right));
-    top: calc(max(8px, env(safe-area-inset-top)) + 42px);
+    align-self: stretch;
     width: auto;
+    flex-shrink: 0;
     max-height: none;
     flex-direction: row;
     align-items: center;

@@ -140,6 +140,7 @@ export class SpaceTacticsRenderer {
   private tileSprites = new Map<string, Sprite>();
   private tileHighlightGfx = new Graphics();
   private tileAnimGfx = new Graphics();
+  private nodeGlowGfx = new Graphics();
   private fxGfx = new Graphics();
   private moteGfx = new Graphics();
   private ambientStarsGfx = new Graphics();
@@ -193,11 +194,13 @@ export class SpaceTacticsRenderer {
     });
 
     this.unitLayer.sortableChildren = true;
+    this.nodeGlowGfx.blendMode = 'add';
 
     this.worldContainer.addChild(
       this.islandBaseLayer,
       this.islandLayer,
       this.tileAnimGfx,
+      this.nodeGlowGfx,
       this.tileHighlightGfx,
       this.propLayer,
       this.unitLayer,
@@ -554,6 +557,7 @@ export class SpaceTacticsRenderer {
 
     // 3. Animated river shimmer, Star-Energy Nodes & tactical highlights
     this.tileAnimGfx.clear();
+    this.nodeGlowGfx.clear();
     this.tileHighlightGfx.clear();
 
     const pulse = 0.5 + 0.5 * Math.sin(clock * 3.8);
@@ -629,53 +633,71 @@ export class SpaceTacticsRenderer {
       if (tile.terrain === 'shrine') {
         const nodeGlow =
           tile.nodeOwner === 'player'
-            ? 0x4ade80 // Player: vivid green
+            ? 0x22c55e // Player: vivid green
             : tile.nodeOwner === 'enemy'
-              ? 0xf87171 // Enemy: vivid red
-              : 0xfde047; // Uncaptured: vivid yellow
+              ? 0xef4444 // Enemy: vivid red
+              : 0xfacc15; // Uncaptured: vivid yellow
         const nodeCore =
           tile.nodeOwner === 'player'
-            ? 0xbbffdd
+            ? 0xa7f3d0
             : tile.nodeOwner === 'enemy'
-              ? 0xffd5d5
+              ? 0xfecaca
               : 0xfef9c3;
 
-        const breath = 0.5 + 0.5 * Math.sin(clock * 3.1 + tile.decorSeed * 0.35);
-        const dimMul = isLit ? 1 : 0.62;
+        const breath = 0.5 + 0.5 * Math.sin(clock * 3.4 + tile.decorSeed * 0.35);
+        const dimMul = isLit ? 1 : 0.78;
+        const g = this.nodeGlowGfx;
 
-        // 1. Soft hexagonal ambient glow across the node surface (no harsh circle ring!)
-        const outerHex = getHexVertices(pos.x, pos.y, HEX_RADIUS_X + 2, HEX_RADIUS_Y + 2);
+        // 1. Wide soft hexagonal ground halo + glowing hex rim (fits tile shape, NO hard circle ring)
+        const outerHex = getHexVertices(pos.x, pos.y, HEX_RADIUS_X + 6, HEX_RADIUS_Y + 4);
         const oPts: number[] = [];
         for (const v of outerHex) oPts.push(v.x, v.y);
-        this.tileAnimGfx
-          .poly(oPts)
-          .fill({ color: nodeGlow, alpha: (0.11 + breath * 0.1) * dimMul });
+        const rimHex = getHexVertices(pos.x, pos.y, HEX_RADIUS_X - 1.5, HEX_RADIUS_Y - 1.0);
+        const rPts: number[] = [];
+        for (const v of rimHex) rPts.push(v.x, v.y);
+        g.poly(oPts)
+          .fill({ color: nodeGlow, alpha: (0.16 + breath * 0.14) * dimMul })
+          .poly(rPts)
+          .fill({ color: nodeGlow, alpha: (0.2 + breath * 0.16) * dimMul })
+          .stroke({ width: 5.5, color: nodeGlow, alpha: (0.34 + breath * 0.24) * dimMul })
+          .poly(rPts)
+          .stroke({ width: 2.2, color: nodeCore, alpha: (0.68 + breath * 0.3) * dimMul });
 
-        // 2. Central glowing star pool
-        this.tileAnimGfx
-          .ellipse(pos.x, pos.y - 2, 22 + breath * 4, 11 + breath * 2)
-          .fill({ color: nodeGlow, alpha: (0.2 + breath * 0.14) * dimMul })
-          .ellipse(pos.x, pos.y - 2, 10 + breath * 2, 5 + breath * 1)
-          .fill({ color: nodeCore, alpha: (0.34 + breath * 0.22) * dimMul });
+        // 2. Intense additive central star pool
+        g.ellipse(pos.x, pos.y - 2, 26 + breath * 5, 13 + breath * 2.5)
+          .fill({ color: nodeGlow, alpha: (0.36 + breath * 0.2) * dimMul })
+          .ellipse(pos.x, pos.y - 2, 13 + breath * 2.5, 6.5 + breath * 1.2)
+          .fill({ color: nodeCore, alpha: (0.58 + breath * 0.28) * dimMul })
+          .ellipse(pos.x, pos.y - 2, 5.5 + breath * 1, 2.8 + breath * 0.5)
+          .fill({ color: 0xffffff, alpha: (0.75 + breath * 0.22) * dimMul });
 
-        // 3. Soft tapering vertical light beacon rising from the pedestal
-        const beamH = 52 + breath * 14;
-        this.tileAnimGfx
-          .poly([pos.x - 14, pos.y - 2, pos.x + 14, pos.y - 2, pos.x + 5, pos.y - beamH, pos.x - 5, pos.y - beamH])
-          .fill({ color: nodeGlow, alpha: (0.13 + breath * 0.09) * dimMul })
-          .poly([pos.x - 6, pos.y - 2, pos.x + 6, pos.y - 2, pos.x + 1.5, pos.y - beamH * 0.9, pos.x - 1.5, pos.y - beamH * 0.9])
-          .fill({ color: nodeCore, alpha: (0.22 + breath * 0.14) * dimMul });
+        // 3. Tall, bright multi-layered rising light beacon
+        const beamH = 82 + breath * 22;
+        g.poly([pos.x - 20, pos.y - 2, pos.x + 20, pos.y - 2, pos.x + 9, pos.y - beamH, pos.x - 9, pos.y - beamH])
+          .fill({ color: nodeGlow, alpha: (0.2 + breath * 0.12) * dimMul })
+          .poly([pos.x - 10, pos.y - 2, pos.x + 10, pos.y - 2, pos.x + 4, pos.y - beamH * 0.94, pos.x - 4, pos.y - beamH * 0.94])
+          .fill({ color: nodeGlow, alpha: (0.32 + breath * 0.16) * dimMul })
+          .poly([pos.x - 4, pos.y - 2, pos.x + 4, pos.y - 2, pos.x + 1.2, pos.y - beamH * 0.88, pos.x - 1.2, pos.y - beamH * 0.88])
+          .fill({ color: 0xffffff, alpha: (0.48 + breath * 0.24) * dimMul });
 
-        // 4. Two gentle rising energy sparks inside the beacon
-        for (let i = 0; i < 2; i++) {
-          const phase = (clock * 0.55 + tile.decorSeed * 0.17 + i * 0.5) % 1;
-          const sy = pos.y - 4 - phase * 48;
-          const sx = pos.x + Math.sin(clock * 2.8 + i * 3.1 + tile.decorSeed) * 6;
-          const sa = Math.sin(phase * Math.PI) * 0.85 * dimMul;
-          this.tileAnimGfx
-            .circle(sx, sy, 2.1)
-            .fill({ color: nodeGlow, alpha: sa * 0.65 })
-            .circle(sx, sy, 1.0)
+        // 4. Floating bobbing diamond crystal sigil above pedestal
+        const sigY = pos.y - 38 - breath * 7;
+        g.circle(pos.x, sigY, 13 + breath * 4)
+          .fill({ color: nodeGlow, alpha: (0.28 + breath * 0.18) * dimMul })
+          .poly([pos.x, sigY - 9, pos.x + 5.5, sigY, pos.x, sigY + 9, pos.x - 5.5, sigY])
+          .fill({ color: nodeCore, alpha: (0.85 + breath * 0.15) * dimMul })
+          .poly([pos.x, sigY - 4.5, pos.x + 2.6, sigY, pos.x, sigY + 4.5, pos.x - 2.6, sigY])
+          .fill({ color: 0xffffff, alpha: 0.95 * dimMul });
+
+        // 5. Four rising energy sparks inside the beacon
+        for (let i = 0; i < 4; i++) {
+          const phase = (clock * 0.62 + tile.decorSeed * 0.17 + i * 0.25) % 1;
+          const sy = pos.y - 4 - phase * 76;
+          const sx = pos.x + Math.sin(clock * 3.1 + i * 1.9 + tile.decorSeed) * 10;
+          const sa = Math.sin(phase * Math.PI) * 0.95 * dimMul;
+          g.circle(sx, sy, 3.0)
+            .fill({ color: nodeGlow, alpha: sa * 0.72 })
+            .circle(sx, sy, 1.3)
             .fill({ color: 0xffffff, alpha: sa });
         }
       }
@@ -684,11 +706,11 @@ export class SpaceTacticsRenderer {
         let targetTint = isLit ? 0xffffff : 0x3f495e;
         if (tile.terrain === 'shrine') {
           if (tile.nodeOwner === 'player') {
-            targetTint = isLit ? 0x5eeea0 : 0x2d6e4c; // Player owned: green
+            targetTint = isLit ? 0x7dffa8 : 0x3e9162; // Player owned: vivid green
           } else if (tile.nodeOwner === 'enemy') {
-            targetTint = isLit ? 0xff6b6b : 0x733232; // Enemy owned: red
+            targetTint = isLit ? 0xff8787 : 0x914242; // Enemy owned: vivid red
           } else {
-            targetTint = isLit ? 0xffe066 : 0x73642a; // Uncaptured: yellow
+            targetTint = isLit ? 0xffe875 : 0x998434; // Uncaptured: vivid yellow
           }
         }
         if (tileSpr.tint !== targetTint) tileSpr.tint = targetTint;
