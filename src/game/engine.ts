@@ -89,6 +89,7 @@ export class TacticsEngine {
   private zoom = 1.05;
   private viewW = 1280;
   private viewH = 720;
+  private lastPortrait = false;
 
   // Pointer drag & multi-touch pinch-to-zoom state
   private activePointers = new Map<number, { x: number; y: number }>();
@@ -238,11 +239,27 @@ export class TacticsEngine {
   }
 
   public resetCamera(): void {
-    this.camX = 0;
-    this.camY = 12;
-    const fitW = this.viewW / 760;
-    const fitH = this.viewH / 560;
-    this.zoom = Math.max(0.46, Math.min(1.22, Math.min(fitW, fitH)));
+    const isPortrait = this.viewH > this.viewW;
+    if (isPortrait) {
+      // Nudge island into center playfield between top timeline strip and bottom thumb dock
+      const usableH = Math.max(220, this.viewH - 270);
+      const fitW = (this.viewW - 20) / 740;
+      const fitH = usableH / 520;
+      this.zoom = Math.max(0.42, Math.min(1.18, Math.min(fitW, fitH)));
+      this.camX = 0;
+      this.camY = -18;
+    } else {
+      // Landscape: offset slightly right to balance the left vertical timeline rail
+      const isCompact = this.viewW <= 1024;
+      const usableW = Math.max(320, this.viewW - (isCompact ? 132 : 150));
+      const usableH = Math.max(200, this.viewH - (isCompact ? 120 : 165));
+      const fitW = usableW / 740;
+      const fitH = usableH / 520;
+      this.zoom = Math.max(0.42, Math.min(1.25, Math.min(fitW, fitH)));
+      this.camX = isCompact ? 34 : 26;
+      this.camY = -4;
+    }
+    this.lastPortrait = isPortrait;
   }
 
   public adjustZoom(delta: number): void {
@@ -1273,6 +1290,10 @@ export class TacticsEngine {
     this.measureView();
     if (this.rendererReady) {
       this.renderer.resize(this.viewW, this.viewH);
+    }
+    const isPortrait = this.viewH > this.viewW;
+    if (isPortrait !== this.lastPortrait) {
+      this.resetCamera();
     }
   };
 
