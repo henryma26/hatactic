@@ -9,10 +9,13 @@
     "preview": "vite preview --host"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.5"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@esotericsoftware/spine-pixi-v8": "^4.3.17",
     "pixi.js": "^8.24.0"
   }
