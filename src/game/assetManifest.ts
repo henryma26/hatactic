@@ -54,7 +54,27 @@ export type FutureTileTextureKey =
   | 'biolum_fungi'
   | 'plasma_fissure'
   | 'force_barrier'
-  | 'relic_altar';
+  | 'relic_altar'
+  | 'alien_grass'
+  | 'alloy_plate'
+  | 'xenolithic_stone'
+  | 'nanite_soil'
+  | 'aerogel_sand'
+  | 'scout_pad'
+  | 'composite_grid'
+  | 'cooling_mesh'
+  | 'crystal_pave'
+  | 'plasmic_puddle'
+  | 'energy_conduit_flat'
+  | 'junction_node'
+  | 'magnetic_plate'
+  | 'solar_panel_flat'
+  | 'vent_plate'
+  | 'nav_arrow'
+  | 'spawn_beacon'
+  | 'target_hex'
+  | 'safe_sector'
+  | 'marker_pillar';
 
 /** Archived hex tile sprites ready for Stage 02+ (loaded on demand when used) */
 export const FUTURE_STAGE_TILES: Record<FutureTileTextureKey, string> = {
@@ -78,6 +98,27 @@ export const FUTURE_STAGE_TILES: Record<FutureTileTextureKey, string> = {
   plasma_fissure: './assets/tiles/hex_plasma_fissure.png',
   force_barrier: './assets/tiles/hex_force_barrier.png',
   relic_altar: './assets/tiles/hex_relic_altar.png',
+  // Beginner / flat clean set (no special gameplay effects)
+  alien_grass: './assets/tiles/hex_alien_grass.png',
+  alloy_plate: './assets/tiles/hex_alloy_plate.png',
+  xenolithic_stone: './assets/tiles/hex_xenolithic_stone.png',
+  nanite_soil: './assets/tiles/hex_nanite_soil.png',
+  aerogel_sand: './assets/tiles/hex_aerogel_sand.png',
+  scout_pad: './assets/tiles/hex_scout_pad.png',
+  composite_grid: './assets/tiles/hex_composite_grid.png',
+  cooling_mesh: './assets/tiles/hex_cooling_mesh.png',
+  crystal_pave: './assets/tiles/hex_crystal_pave.png',
+  plasmic_puddle: './assets/tiles/hex_plasmic_puddle.png',
+  energy_conduit_flat: './assets/tiles/hex_energy_conduit_flat.png',
+  junction_node: './assets/tiles/hex_junction_node.png',
+  magnetic_plate: './assets/tiles/hex_magnetic_plate.png',
+  solar_panel_flat: './assets/tiles/hex_solar_panel_flat.png',
+  vent_plate: './assets/tiles/hex_vent_plate.png',
+  nav_arrow: './assets/tiles/hex_nav_arrow.png',
+  spawn_beacon: './assets/tiles/hex_spawn_beacon.png',
+  target_hex: './assets/tiles/hex_target_hex.png',
+  safe_sector: './assets/tiles/hex_safe_sector.png',
+  marker_pillar: './assets/tiles/hex_marker_pillar.png',
 };
 
 export type IslandBackdropKey = keyof typeof ASSET_MANIFEST.islandBackdrop;
