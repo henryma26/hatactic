@@ -1,0 +1,64 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app & sync Capacitor Android
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK artifact
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk hatactic-debug.apk
+
+      - name: Upload APK as GitHub Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hatactic-debug-apk
+          path: hatactic-debug.apk
+          retention-days: 30
+
+      - name: Publish APK to GitHub Release (latest-test)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-test
+          name: 星嵐浮嶼 HATactic 測試版 APK
+          body: |
+            包含最新進度：第 1、2 關、高清主角與 5 位五行英雄、雙指縮放、獨立星能節點、第 1 關 BGM 與主角攻擊音效。
+            下載 `hatactic-debug.apk` 後於 Android 手機允許「安裝未知來源應用程式」即可安裝測試。
+          files: hatactic-debug.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
